@@ -150,6 +150,7 @@ typedef struct {
   int drone_voice[N_KEYS];  // DRONE_VOICES index each key picks, or -1
   int breath_voice[N_KEYS];  // BREATH_VOICES index, or -1
   int jawharp_voice[N_KEYS];  // JAWHARP_VOICES index, or -1
+  bool overlay_p85[N_KEYS];  // Overlay's J, the P-85 (overlay_p85_on_key)
   int whistle_voice;
   unsigned whistle_fx;
   bool whistle_blow_on;
@@ -204,6 +205,7 @@ static void take_snapshot(Snapshot* s) {
     s->drone_voice[i] = drone_voice_on_key(&KEYS[i]);
     s->breath_voice[i] = breath_voice_on_key(&KEYS[i]);
     s->jawharp_voice[i] = jawharp_voice_on_key(&KEYS[i]);
+    s->overlay_p85[i] = overlay_p85_on_key(&KEYS[i]);
     s->mando_voice[i] = mando_voice_on_key(&KEYS[i]);
   }
   int sel = c->selected_endpoint;
@@ -651,6 +653,8 @@ static CGFloat text_width(NSString* s, NSFont* font) {
     color = [NSColor colorWithSRGBRed:0.36 green:0.56 blue:1.00 alpha:1];
   } else if (drum_keys && key->group == GROUP_VOICE) {
     color = group_color(GROUP_MODIFIER);
+  } else if (snapshot.overlay_p85[i]) {
+    color = group_color(GROUP_VOICE);  // Overlay's J picks a voice
   }
   bool lit = snapshot.lit[i];
   // A key with no label at all is filler; a voice key whose drum label is
@@ -743,6 +747,11 @@ static CGFloat text_width(NSString* s, NSFont* font) {
   }
   if (snapshot.jawharp_voice[i] >= 0) {
     label = JAWHARP_VOICES[snapshot.jawharp_voice[i]].label;
+    shortname = NULL;
+  }
+  // And Overlay's J, the P-85.
+  if (snapshot.overlay_p85[i]) {
+    label = P85_LABEL;
     shortname = NULL;
   }
   // The whistle's ten voices take over the voice keys while it is selected,

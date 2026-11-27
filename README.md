@@ -107,6 +107,34 @@ the physical keyboard in the middle, and what it actually does underneath:
   and Bass Lead; none for the rest.  The new ones are levelled to Bari
   Sax, by perceived loudness where they play (`JAWHARP_VOICES` in
   `jammermidilib.h`).
+* **Overlay's `J`** (orange while Overlay, `U`, is selected; DOWN BEAT
+  everywhere else, which Overlay has no use for) is one more voice: the
+  E.Piano 2 of my Yamaha P-85, a Rhodes-like voice, captured key by key for
+  its bark.  The P-85 builds it from four velocity layers, each its own
+  recording -- 1-60 nearly a sine, 61-81 a little brighter, 82-112 the growl,
+  113-127 the full bark -- switching abruptly between them, with velocity
+  otherwise only scaling the level, by one curve on every key.  The bark is
+  strongest from A2 to A#4; below C2 the top two layers sound alike.  Each
+  note is a recorded attack and then a short loop under an exponential fade,
+  4.4dB/s up to E4 and faster above (about 32dB/s at C8), the same in every
+  layer.  The soundfont does the same thing -- per key and layer, the first
+  0.4s of the capture and one loop, with the SF2 volume envelope doing the
+  fade -- and matches a velocity sweep of C4 to within about 0.4dB per
+  harmonic.  So turn on VEL (`.`) for Overlay, or every note plays at 75, in
+  the second layer, and never barks.  It's at 127, as loud as CC7 goes, and
+  about 2dB under the E.Piano on `C`; `P85_MIX_GAIN` in `macapi.h` can bring
+  it up in the mix, at unity until set by ear.  It's mono, as the voice is.
+  It's its own soundfont, `samples/p85-epiano2/p85-epiano2.sf2` (20MB),
+  built by `p85-sf2.py` from the recordings beside it (88 keys at velocities
+  60, 81, 112 and 127, 570MB; `python3 p85-sf2.py` needs numpy, scipy and
+  soundfile).  The P-85 stops at A0, but the soundfont goes down to E0, for
+  keyboards that do: A0's sample stretched down, as the P-85 itself makes
+  A0-A#1 from one recording (`--low-key` sets the lowest).  MIDI to a P-85 ignores its panel buttons: E.Piano 2 is bank
+  LSB 122, program 4 (0-based), and with nothing sent it plays Grand Piano 1.
+  `samples/` is gitignored and never goes into Jammer.app:
+  Yamaha's manual allows copies of its sounds for personal use only.  Jammer
+  looks for it beside FluidR3, then in `~/code/jammer`, or at
+  `$JAMMER_P85_SOUNDFONT`; without it `J` plays the E.Piano.
 * **Modifier keys** (purple) are the per-endpoint flags: downbeat, upbeat,
   chord, octave, and so on.  They light up for whichever endpoint is selected,
   so switching endpoints switches what's lit.  On the drum kit, downbeat puts
@@ -438,6 +466,42 @@ $ brew install fluid-synth
 $ make soundfont    # pulls FluidR3_GM.sf2 out of the Debian package (~148MB)
 $ make run-mac
 ```
+
+#### On a new computer: the P-85 E.Piano 2
+
+Overlay's `J` plays a capture of my Yamaha P-85's E.Piano 2, and none of it
+is in git: Yamaha allows copies of its sounds for personal use only, so
+`samples/` is gitignored and stays out of `Jammer.app`.  Without it `J` falls
+back to FluidR3's E.Piano and the startup log says nothing about the P-85; with
+it the log has `loaded soundfont .../samples/p85-epiano2/p85-epiano2.sf2`.
+
+The archive is the `electronic-instruments/yamaha-p85-epiano2` folder in my
+Google Drive: the 352 recordings (FLAC), their measurements and README, and a
+built `p85-epiano2.sf2`.  To set up, copy the soundfont into place:
+
+```
+$ mkdir -p samples/p85-epiano2
+$ cp "<Drive>/electronic-instruments/yamaha-p85-epiano2/p85-epiano2.sf2" \
+     samples/p85-epiano2/
+```
+
+That's all jammer needs (20MB).  It also finds it via `$JAMMER_P85_SOUNDFONT`,
+and `Jammer.app` looks in `~/code/jammer/samples/p85-epiano2/`.
+
+To rebuild it -- after changing `p85-sf2.py`, say -- copy the whole folder
+(570MB) to `samples/p85-epiano2/` and run the builder, which needs numpy,
+scipy and soundfile:
+
+```
+$ python3 -m venv /tmp/p85-venv
+$ /tmp/p85-venv/bin/pip install numpy scipy soundfile
+$ /tmp/p85-venv/bin/python p85-sf2.py    # writes samples/p85-epiano2/p85-epiano2.sf2
+```
+
+Copy the result back to the Drive folder so the two stay in step.  The
+recordings can't be remade without the P-85 itself: never delete the Drive
+copy.  How they were recorded, and what the voice turned out to be made of, is
+in the archive's README (also `samples/p85-epiano2/README.md`).
 
 `make app` instead builds a self-contained `Jammer.app` that carries the
 soundfont and its own copies of libfluidsynth and everything under it, so it

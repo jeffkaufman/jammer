@@ -74,6 +74,15 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
     break;
   }
 
+  // The P-85's E.Piano 2 is its own soundfont (P85_BANK), program 0, so the
+  // switch above took it for FluidR3's Grand Piano.  As loud as CC7 goes, and
+  // still ~2dB under FluidR3's E.Piano at Overlay's 107 even with p85-sf2.py
+  // bringing the capture up to just under full scale; see P85_MIX_GAIN in
+  // macapi.h.
+  if (bank == P85_BANK) {
+    volume = 127;
+  }
+
   // The drones level their pads themselves; see DRONE_VOICES.  And the jaw
   // harp its own voices, JAWHARP_VOICES.
   if (is_drone(endpoint) && drone_volume(endpoint, voice) >= 0) {

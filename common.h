@@ -16,6 +16,18 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
 // 7-bit MIDI bank-select value.
 #define PERCUSSION_BANK 128
 
+// The Yamaha P-85's E.Piano 2, captured from Jeff's own keyboard: a soundfont
+// of its own, samples/p85-epiano2/p85-epiano2.sf2 (built by p85-sf2.py from
+// the recordings beside it; gitignored, and never bundled into Jammer.app,
+// since Yamaha allows copies of its sounds for personal use only).  Voices
+// are bank * 128 + program, so it's a bank no FluidR3 voice uses -- and the
+// soundfont keeps its one preset there too, so it can't shadow FluidR3's
+// Grand Piano.  Without the soundfont it falls back to FluidR3's E.Piano.
+// It's Overlay's J: see overlay_p85_key.
+#define P85_BANK 100
+#define VOICE_P85_EPIANO2 (P85_BANK * 128)
+#define P85_FALLBACK_PROGRAM 4
+
 // A kit can take its kick from a melodic program played low instead of from a
 // percussion sample.  That can't share the drum channel, which is busy being
 // a percussion set, so it gets one of the channels above the endpoints.  It

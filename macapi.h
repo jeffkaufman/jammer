@@ -446,6 +446,19 @@ static int channel_route_endpoint(int channel) {
   return channel_endpoint(channel);
 }
 
+// A channel's own gain in the mix, on top of CC7, for a voice CC7 can't bring
+// up far enough: the P-85 (choose_voice sets it).  At CC7 127 it's ~2.3dB
+// under FluidR3's E.Piano at Overlay's 107 (A-weighted, C2-C6 at velocities
+// 64 and 100), and its attacks are sharper: at the same loudness its peaks are
+// ~5dB higher.  So unity until it's set by ear.
+// The bits are a float; 0 means 1.
+#define P85_MIX_GAIN 1.0f
+static _Atomic float channel_voice_gain[SYNTH_CHANNELS];
+static float voice_gain(int ch) {
+  float g = atomic_load_explicit(&channel_voice_gain[ch], memory_order_relaxed);
+  return g > 0 ? g : 1.0f;
+}
+
 // Add a channel's pair, times `gain` sample by sample unless it's NULL, to
 // its bus: as it's panned on the main output, at the global volume, or the
 // two together, mono, on the talkbox's.
@@ -454,16 +467,17 @@ static void mix_channel(float** buses, float** bufs, int ch, int n,
   const float* l = bufs[2 * ch];
   const float* r = bufs[2 * ch + 1];
   int bus = endpoint_bus(channel_route_endpoint(ch));
+  float voice = voice_gain(ch);
   if (bus == BUS_LEFT || bus == BUS_RIGHT) {
     float main = atomic_load_explicit(&main_synth_gain, memory_order_relaxed);
     for (int i = 0; i < n; i++) {
-      float g = main * (gain ? gain[i] : 1.0f);
+      float g = main * voice * (gain ? gain[i] : 1.0f);
       buses[BUS_LEFT][i] += l[i] * g;
       buses[BUS_RIGHT][i] += r[i] * g;
     }
   } else {
     for (int i = 0; i < n; i++) {
-      buses[bus][i] += (l[i] + r[i]) * (gain ? gain[i] : 1.0f);
+      buses[bus][i] += (l[i] + r[i]) * voice * (gain ? gain[i] : 1.0f);
     }
   }
 }
@@ -2226,6 +2240,35 @@ fluid_settings_t* fl_settings = NULL;
 fluid_synth_t* fl_synth = NULL;
 fluid_audio_driver_t* fl_driver = NULL;
 int fl_sfont_id = -1;
+// The P-85's E.Piano 2 (P85_BANK in common.h), or -1 without it.
+int fl_p85_sfont_id = -1;
+
+// Where to look for the P-85 soundfont: $JAMMER_P85_SOUNDFONT, then beside
+// the main soundfont (running from the source directory), then the source
+// directory itself, for Jammer.app -- which never carries it.  Fills buf, or
+// returns false.
+bool find_p85_soundfont(const char* main_soundfont, char* buf, size_t buf_len) {
+  const char* rel = "samples/p85-epiano2/p85-epiano2.sf2";
+  const char* from_env = getenv("JAMMER_P85_SOUNDFONT");
+  if (from_env && access(from_env, R_OK) == 0) {
+    snprintf(buf, buf_len, "%s", from_env);
+    return true;
+  }
+  const char* slash = strrchr(main_soundfont, '/');
+  if (slash) {
+    snprintf(buf, buf_len, "%.*s/%s", (int)(slash - main_soundfont),
+             main_soundfont, rel);
+  } else {
+    snprintf(buf, buf_len, "%s", rel);
+  }
+  if (access(buf, R_OK) == 0) return true;
+  const char* home = getenv("HOME");
+  if (home) {
+    snprintf(buf, buf_len, "%s/code/jammer/%s", home, rel);
+    if (access(buf, R_OK) == 0) return true;
+  }
+  return false;
+}
 
 // Where to look for FluidR3_GM.sf2, in priority order.  $JAMMER_SOUNDFONT
 // wins, then anything bundled next to the binary, then the usual homebrew
@@ -2462,6 +2505,18 @@ void create_synth(const char* soundfont_path) {
   fluid_synth_program_select(fl_synth, CHANNEL_HAT, fl_sfont_id,
                              PERCUSSION_BANK, HAT_KIT);
 
+  // The P-85, if it's here: optional, and 0 so loading it doesn't reassign
+  // every channel's preset.  Its one preset is in P85_BANK, out of the way of
+  // FluidR3's.  ~20MB.
+  char p85[1024];
+  fl_p85_sfont_id = -1;
+  if (find_p85_soundfont(soundfont_path, p85, sizeof(p85))) {
+    fl_p85_sfont_id = fluid_synth_sfload(fl_synth, p85, 0);
+    printf(fl_p85_sfont_id == FLUID_FAILED ? "failed to load soundfont %s\n"
+                                           : "loaded soundfont %s\n", p85);
+    if (fl_p85_sfont_id == FLUID_FAILED) fl_p85_sfont_id = -1;
+  }
+
   set_synth_gain(synth_gain);
 }
 
@@ -2538,6 +2593,29 @@ void choose_voice(int channel, int bank, int voice) {
   if (voice > 127) voice = 127;
 
   if (!fl_synth) return;
+
+  // The P-85 comes from its own soundfont, when it's loaded, with its own
+  // gain in the mix (P85_MIX_GAIN); without it, FluidR3's E.Piano rather
+  // than nothing.
+  if (channel >= 0 && channel < SYNTH_CHANNELS) {
+    atomic_store_explicit(&channel_voice_gain[channel], 1.0f,
+                          memory_order_relaxed);
+  }
+  if (bank == P85_BANK) {
+    if (fl_p85_sfont_id >= 0 &&
+        fluid_synth_program_select(fl_synth, channel, fl_p85_sfont_id,
+                                   P85_BANK, 0) == FLUID_OK) {
+      if (channel >= 0 && channel < SYNTH_CHANNELS) {
+        atomic_store_explicit(&channel_voice_gain[channel], P85_MIX_GAIN,
+                              memory_order_relaxed);
+      }
+      printf("set endpoint #%d to the P-85's E.Piano 2\n", channel);
+      return;
+    }
+    printf("no P-85 soundfont; falling back to 0-%d\n", P85_FALLBACK_PROGRAM);
+    bank = 0;
+    voice = P85_FALLBACK_PROGRAM;
+  }
 
   if (fluid_synth_program_select(fl_synth, channel, fl_sfont_id,
                                  bank, voice) == FLUID_FAILED) {

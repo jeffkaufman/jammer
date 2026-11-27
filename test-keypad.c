@@ -710,6 +710,106 @@ static void test_percussion_bank_reaches_the_synth() {
   fl_settings = NULL;
 }
 
+// Overlay's J is the P-85's E.Piano 2: a voice of its own, one more than
+// there are voice keys, on the key whose DOWNBEAT Overlay has no use for.
+static void test_overlay_p85() {
+  full_reset();
+
+  select_ep("U");  // Overlay
+  const Key* j = key_for_cap("J");
+  CHECK(!key_is_dead(j), "J should be live on Overlay: it's the P-85");
+  CHECK(strcmp(key_current_label(j), P85_LABEL) == 0,
+        "J should say it's the P-85 on Overlay");
+  CHECK(!lit("J"), "J shouldn't be lit before it's picked");
+  bool downbeat = c->downbeat[ENDPOINT_OVERLAY];
+  press("J");
+  CHECK(c->voices[ENDPOINT_OVERLAY] == VOICE_P85_EPIANO2,
+        "J on Overlay should pick the P-85, not %d",
+        c->voices[ENDPOINT_OVERLAY]);
+  CHECK(lit("J") && !lit("C"), "J should be lit, and only J");
+  CHECK(c->downbeat[ENDPOINT_OVERLAY] == downbeat,
+        "J on Overlay shouldn't touch DOWN BEAT");
+  press("J");
+  CHECK(c->voices[ENDPOINT_OVERLAY] == VOICE_P85_EPIANO2 && lit("J"),
+        "J again should leave the P-85 picked");
+
+  press("C");
+  CHECK(c->voices[ENDPOINT_OVERLAY] == 4 && lit("C") && !lit("J"),
+        "C should take Overlay back to the E.Piano");
+
+  // Everywhere else J is DOWN BEAT, as it always was.
+  select_ep("E");  // the arp, which reads it
+  int arp_voice = c->voices[ENDPOINT_ARP];
+  bool arp_downbeat = c->downbeat[ENDPOINT_ARP];
+  CHECK(strcmp(key_current_label(j), "DOWN\nBEAT") == 0,
+        "J should be DOWN BEAT on the arp");
+  press("J");
+  CHECK(c->downbeat[ENDPOINT_ARP] != arp_downbeat &&
+        c->voices[ENDPOINT_ARP] == arp_voice,
+        "J on the arp should flip DOWN BEAT, not pick the P-85");
+  press("J");
+
+  // And the speech recognizer is told what to call it.
+  static char phrases[600][48];
+  int n = all_spoken_phrases(phrases, 600);
+  bool found = false;
+  for (int i = 0; i < n; i++) {
+    if (strcmp(phrases[i], "electric piano 2") == 0) found = true;
+  }
+  CHECK(found, "the recognizer should know \"electric piano 2\"");
+}
+
+// The P-85 comes from its own soundfont when it's there, and FluidR3's
+// E.Piano when it isn't -- and being loaded mustn't shadow FluidR3's bank 0.
+static void test_p85_reaches_the_synth() {
+  if (access("FluidR3_GM.sf2", R_OK) != 0) {
+    printf("no soundfont here, skipping the P-85 check\n");
+    return;
+  }
+  fl_settings = new_fluid_settings();
+  fluid_settings_setint(fl_settings, "synth.midi-channels", 32);
+  fluid_settings_setstr(fl_settings, "synth.midi-bank-select", "gm");
+  fl_synth = new_fluid_synth(fl_settings);
+  fl_sfont_id = fluid_synth_sfload(fl_synth, "FluidR3_GM.sf2", 1);
+  fl_p85_sfont_id = -1;
+  int sfont, bank, program;
+
+  full_reset();
+  select_ep("U");
+  press("J");
+  fluid_synth_get_program(fl_synth, ENDPOINT_OVERLAY, &sfont, &bank, &program);
+  CHECK(sfont == fl_sfont_id && bank == 0 && program == P85_FALLBACK_PROGRAM,
+        "without the P-85 soundfont Overlay should fall back to FluidR3's "
+        "E.Piano, not %d:%d-%d", sfont, bank, program);
+
+  const char* p85 = "samples/p85-epiano2/p85-epiano2.sf2";
+  if (access(p85, R_OK) == 0) {
+    fl_p85_sfont_id = fluid_synth_sfload(fl_synth, p85, 0);
+    CHECK(fl_p85_sfont_id != FLUID_FAILED, "couldn't load %s", p85);
+    press("C");
+    press("J");
+    fluid_synth_get_program(fl_synth, ENDPOINT_OVERLAY, &sfont, &bank,
+                            &program);
+    CHECK(sfont == fl_p85_sfont_id && bank == P85_BANK && program == 0,
+          "with the P-85 soundfont Overlay should play it, not %d:%d-%d",
+          sfont, bank, program);
+    // A program change that doesn't name a soundfont still gets FluidR3.
+    fluid_synth_program_change(fl_synth, ENDPOINT_LOW, 0);
+    fluid_synth_get_program(fl_synth, ENDPOINT_LOW, &sfont, &bank, &program);
+    CHECK(sfont == fl_sfont_id,
+          "the P-85 soundfont shadowed FluidR3's Grand Piano");
+  } else {
+    printf("no %s, skipping the loaded half of the P-85 check\n", p85);
+  }
+
+  full_reset();
+  delete_fluid_synth(fl_synth);
+  delete_fluid_settings(fl_settings);
+  fl_synth = NULL;
+  fl_settings = NULL;
+  fl_p85_sfont_id = -1;
+}
+
 // The two foot basses on 2 and 3 exist to be the original plus a fixed set of
 // flags, so what's worth pinning down is exactly which flags -- a derivation
 // nobody can check by looking at it is one that quietly drifts.
@@ -2820,13 +2920,14 @@ static void test_speech_dictionary() {
   full_reset();
   static char known[1024][SW_NAME_MAX];
   int n_known = 0;
-  for (int state = 0; state < 7; state++) {
+  for (int state = 0; state < 8; state++) {
     whistle_reset();
     mando_reset();
     c->selected_endpoint = state == 1 ? ENDPOINT_DRUM :
                            state == 2 ? ENDPOINT_DRONE_BASS :
                            state == 4 ? ENDPOINT_BREATH :
-                           state == 5 ? ENDPOINT_JAWHARP : ENDPOINT_FLEX;
+                           state == 5 ? ENDPOINT_JAWHARP :
+                           state == 7 ? ENDPOINT_OVERLAY : ENDPOINT_FLEX;
     if (state == 3) whistle_selected = true;
     if (state == 6) mando_selected = true;
     static char names[256][SW_NAME_MAX];
@@ -5260,6 +5361,8 @@ int main() {
   test_build_voices();
   test_vocoder();
   test_percussion_bank_reaches_the_synth();
+  test_overlay_p85();
+  test_p85_reaches_the_synth();
   test_extra_footbasses();
   test_drones();
   test_whistle();
