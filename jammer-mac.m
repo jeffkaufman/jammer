@@ -119,6 +119,10 @@ static void scale_degree(int note, char* out, size_t len) {
   if (type == CHORD_DIM) strlcat(out, "°", len);
 }
 
+// Why the output isn't on the device asked for, when it's because of its
+// rate (output_rate_ok), for the audio row; empty otherwise.  Main thread.
+static char output_rate_note[200] = "";
+
 // A consistent read of everything the GUI draws, so we can let go of the lock
 // before doing any actual drawing.
 typedef struct {
@@ -138,6 +142,7 @@ typedef struct {
   uint64_t now_ns;
   char audio_device[256];
   bool audio_to_vsl;   // into VSL Mixer's inputs 1-2 (vsllink.h)
+  char output_rate_note[200];  // why not on the device asked for (output_rate_ok)
   double gain;
   char talkbox_device[WHISTLE_DEVICE_NAME_MAX];  // or empty, if none's open
   char talkbox_error[256];
@@ -225,6 +230,8 @@ static void take_snapshot(Snapshot* s) {
   snprintf(s->audio_device, sizeof(s->audio_device), "%s", audio_device);
   s->audio_to_vsl =
     atomic_load_explicit(&vsl_link_active, memory_order_relaxed);
+  snprintf(s->output_rate_note, sizeof(s->output_rate_note), "%s",
+           output_rate_note);
   snprintf(s->talkbox_device, sizeof(s->talkbox_device), "%s",
            talkbox_device_name);
   snprintf(s->talkbox_error, sizeof(s->talkbox_error), "%s", talkbox_error);
@@ -972,10 +979,13 @@ static CGFloat text_width(NSString* s, NSFont* font) {
 
   // %@, not %s, for anything that isn't plain ASCII: %s takes the system's
   // old 8-bit encoding, which turns a UTF-8 arrow into three wrong letters.
-  NSString* audio = [NSString stringWithFormat:@"♪ %@%@   vol %3d%%",
+  NSString* audio = [NSString stringWithFormat:@"♪ %@%@   vol %3d%%%@",
                      @(snapshot.audio_device),
                      snapshot.audio_to_vsl ? @" → VSL Mixer in 1-2" : @"",
-                     (int)(snapshot.gain * 100 + 0.5)];
+                     (int)(snapshot.gain * 100 + 0.5),
+                     snapshot.output_rate_note[0]
+                       ? [NSString stringWithFormat:@"   (%@)",
+                          @(snapshot.output_rate_note)] : @""];
   [self drawString:audio
             inRect:NSMakeRect(VIEW_PAD, y,
                               self.bounds.size.width - 2 * VIEW_PAD, 24)
@@ -1699,6 +1709,29 @@ static void check_output_device(const char* resolved) {
 // default, the watchdog below knows what to go back to when it returns.
 static char wanted_output[256] = "default";
 
+// Whether jammer can play through `resolved` at the rate it's running at.
+// Everything is set up for one rate at launch -- the synth, the microphone,
+// speech recognition, the talkbox -- and taken from the devices there were
+// then.  A device at another rate can't just be opened at ours: the
+// microphone asks the device itself for our rate (whistle_request_rate),
+// which on the AudioBox fights VSL Mixer, holding it at its own, and both
+// stop -- and VSL Mixer reads jammer at the box's rate anyway.  That happens
+// when the box is switched on after jammer has started on the laptop at
+// 44.1kHz.  So stay where we are and say so; restarting jammer with the
+// device there picks up its rate.
+static bool output_rate_ok(const char* resolved) {
+  output_rate_note[0] = '\0';
+  if (strcmp(resolved, "default") == 0) return true;
+  AudioDeviceID device = whistle_find_output_device(resolved);
+  double rate = device != kAudioObjectUnknown ? whistle_device_rate(device) : 0;
+  if (rate <= 0 || rate == synth_sample_rate) return true;
+  snprintf(output_rate_note, sizeof(output_rate_note),
+           "%s is at %.0f Hz, jammer at %.0f: restart jammer to use it",
+           resolved, rate, synth_sample_rate);
+  printf("audio output: %s\n", output_rate_note);
+  return false;
+}
+
 // Open `wanted` for the synth, and give back the block size of the device it
 // leaves.  Main thread only, and not under the lock: checking that the new
 // device is pulling samples sleeps, and every MIDI message would wait behind
@@ -1708,6 +1741,8 @@ static void open_output(const char* wanted) {
   snprintf(wanted_output, sizeof(wanted_output), "%s", wanted);
   AudioDeviceID previous = whistle_output_device;
   char resolved[256];
+  resolve_audio_device(wanted, resolved, sizeof(resolved));
+  if (!output_rate_ok(resolved)) return;  // still remembered, for a restart
   prepare_output_device(wanted, resolved, sizeof(resolved));
   set_audio_device(resolved);
   check_output_device(resolved);
@@ -2015,7 +2050,8 @@ static void flash_from_speech(int key) {
   resolve_audio_device(wanted_output, resolved, sizeof(resolved));
   if (strcmp(resolved, "default") != 0 &&
       (strcmp(resolved, audio_device) != 0 ||
-       whistle_find_output_device(resolved) != whistle_output_device)) {
+       whistle_find_output_device(resolved) != whistle_output_device) &&
+      output_rate_ok(resolved)) {
     printf("audio output: %s is back; playing through it again\n", resolved);
     [self reopenOutput];
   }

@@ -2326,7 +2326,11 @@ bool find_soundfont(const char* bundle_dir, char* buf, size_t buf_len) {
 }
 
 // Names of the CoreAudio output devices fluidsynth can see, plus "default".
-// Returns how many were written.
+// Returns how many were written.  Always from fresh settings: fluidsynth
+// lists the devices when its settings are made, so the synth's own settings
+// still have the devices there were at launch, and an interface plugged in
+// afterwards -- the AudioBox, switched on after jammer's started -- would
+// never be found.
 struct DeviceCollect { char (*names)[256]; int n; int max; };
 
 static void collect_device_name(void* data, const char* setting,
@@ -2340,16 +2344,11 @@ static void collect_device_name(void* data, const char* setting,
 int list_audio_devices(char names[][256], int max_names) {
   struct DeviceCollect collect = {names, 0, max_names};
 
-  fluid_settings_t* settings = fl_settings;
-  bool temporary = false;
-  if (!settings) {
-    settings = new_fluid_settings();
-    fluid_settings_setstr(settings, "audio.driver", "coreaudio");
-    temporary = true;
-  }
+  fluid_settings_t* settings = new_fluid_settings();
+  fluid_settings_setstr(settings, "audio.driver", "coreaudio");
   fluid_settings_foreach_option(settings, AUDIO_DEVICE_SETTING,
                                &collect, collect_device_name);
-  if (temporary) delete_fluid_settings(settings);
+  delete_fluid_settings(settings);
   return collect.n;
 }
 
