@@ -23,10 +23,16 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
 // are bank * 128 + program, so it's a bank no FluidR3 voice uses -- and the
 // soundfont keeps its one preset there too, so it can't shadow FluidR3's
 // Grand Piano.  Without the soundfont it falls back to FluidR3's E.Piano.
-// It's Overlay's J: see overlay_p85_key.
+// It's the N voice key.
+//
+// Its Grand Piano 2 likewise, samples/p85-gpiano2/p85-gpiano2.sf2 (built by
+// p85-gpiano2-sf2.py), program 1 in the same bank, falling back to FluidR3's
+// Grand Piano.  The M voice key.
 #define P85_BANK 100
 #define VOICE_P85_EPIANO2 (P85_BANK * 128)
+#define VOICE_P85_GPIANO2 (P85_BANK * 128 + 1)
 #define P85_FALLBACK_PROGRAM 4
+#define P85_GP2_FALLBACK_PROGRAM 0
 
 // A kit can take its kick from a melodic program played low instead of from a
 // percussion sample.  That can't share the drum channel, which is busy being

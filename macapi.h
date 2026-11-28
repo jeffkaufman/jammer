@@ -2240,16 +2240,20 @@ fluid_settings_t* fl_settings = NULL;
 fluid_synth_t* fl_synth = NULL;
 fluid_audio_driver_t* fl_driver = NULL;
 int fl_sfont_id = -1;
-// The P-85's E.Piano 2 (P85_BANK in common.h), or -1 without it.
+// The P-85's E.Piano 2 and Grand Piano 2 soundfonts (P85_BANK in common.h),
+// or -1 without them.
 int fl_p85_sfont_id = -1;
+int fl_p85_gp2_sfont_id = -1;
+#define P85_EP2_SOUNDFONT "samples/p85-epiano2/p85-epiano2.sf2"
+#define P85_GP2_SOUNDFONT "samples/p85-gpiano2/p85-gpiano2.sf2"
 
-// Where to look for the P-85 soundfont: $JAMMER_P85_SOUNDFONT, then beside
-// the main soundfont (running from the source directory), then the source
-// directory itself, for Jammer.app -- which never carries it.  Fills buf, or
-// returns false.
-bool find_p85_soundfont(const char* main_soundfont, char* buf, size_t buf_len) {
-  const char* rel = "samples/p85-epiano2/p85-epiano2.sf2";
-  const char* from_env = getenv("JAMMER_P85_SOUNDFONT");
+// Where to look for a P-85 soundfont (rel, under the source directory): $env,
+// then beside the main soundfont (running from the source directory), then
+// the source directory itself, for Jammer.app -- which never carries them.
+// Fills buf, or returns false.
+bool find_p85_soundfont(const char* main_soundfont, const char* rel,
+                        const char* env, char* buf, size_t buf_len) {
+  const char* from_env = getenv(env);
   if (from_env && access(from_env, R_OK) == 0) {
     snprintf(buf, buf_len, "%s", from_env);
     return true;
@@ -2268,6 +2272,19 @@ bool find_p85_soundfont(const char* main_soundfont, char* buf, size_t buf_len) {
     if (access(buf, R_OK) == 0) return true;
   }
   return false;
+}
+
+// Load a P-85 soundfont if find_p85_soundfont finds it: its id, or -1.
+int load_p85_soundfont(const char* main_soundfont, const char* rel,
+                       const char* env) {
+  char path[1024];
+  if (!find_p85_soundfont(main_soundfont, rel, env, path, sizeof(path))) {
+    return -1;
+  }
+  int id = fluid_synth_sfload(fl_synth, path, 0);
+  printf(id == FLUID_FAILED ? "failed to load soundfont %s\n"
+                            : "loaded soundfont %s\n", path);
+  return id == FLUID_FAILED ? -1 : id;
 }
 
 // Where to look for FluidR3_GM.sf2, in priority order.  $JAMMER_SOUNDFONT
@@ -2505,17 +2522,13 @@ void create_synth(const char* soundfont_path) {
   fluid_synth_program_select(fl_synth, CHANNEL_HAT, fl_sfont_id,
                              PERCUSSION_BANK, HAT_KIT);
 
-  // The P-85, if it's here: optional, and 0 so loading it doesn't reassign
-  // every channel's preset.  Its one preset is in P85_BANK, out of the way of
-  // FluidR3's.  ~20MB.
-  char p85[1024];
-  fl_p85_sfont_id = -1;
-  if (find_p85_soundfont(soundfont_path, p85, sizeof(p85))) {
-    fl_p85_sfont_id = fluid_synth_sfload(fl_synth, p85, 0);
-    printf(fl_p85_sfont_id == FLUID_FAILED ? "failed to load soundfont %s\n"
-                                           : "loaded soundfont %s\n", p85);
-    if (fl_p85_sfont_id == FLUID_FAILED) fl_p85_sfont_id = -1;
-  }
+  // The P-85, if it's here: optional, and 0 so loading them doesn't reassign
+  // every channel's preset.  Their presets are in P85_BANK, out of the way of
+  // FluidR3's: E.Piano 2 program 0 (~20MB), Grand Piano 2 program 1 (~100MB).
+  fl_p85_sfont_id = load_p85_soundfont(soundfont_path, P85_EP2_SOUNDFONT,
+                                       "JAMMER_P85_SOUNDFONT");
+  fl_p85_gp2_sfont_id = load_p85_soundfont(soundfont_path, P85_GP2_SOUNDFONT,
+                                           "JAMMER_P85_GP2_SOUNDFONT");
 
   set_synth_gain(synth_gain);
 }
@@ -2602,19 +2615,23 @@ void choose_voice(int channel, int bank, int voice) {
                           memory_order_relaxed);
   }
   if (bank == P85_BANK) {
-    if (fl_p85_sfont_id >= 0 &&
-        fluid_synth_program_select(fl_synth, channel, fl_p85_sfont_id,
-                                   P85_BANK, 0) == FLUID_OK) {
+    bool gp2 = voice == VOICE_P85_GPIANO2 % 128;
+    int sfont = gp2 ? fl_p85_gp2_sfont_id : fl_p85_sfont_id;
+    int fallback = gp2 ? P85_GP2_FALLBACK_PROGRAM : P85_FALLBACK_PROGRAM;
+    const char* name = gp2 ? "Grand Piano 2" : "E.Piano 2";
+    if (sfont >= 0 &&
+        fluid_synth_program_select(fl_synth, channel, sfont, P85_BANK,
+                                   voice) == FLUID_OK) {
       if (channel >= 0 && channel < SYNTH_CHANNELS) {
         atomic_store_explicit(&channel_voice_gain[channel], P85_MIX_GAIN,
                               memory_order_relaxed);
       }
-      printf("set endpoint #%d to the P-85's E.Piano 2\n", channel);
+      printf("set endpoint #%d to the P-85's %s\n", channel, name);
       return;
     }
-    printf("no P-85 soundfont; falling back to 0-%d\n", P85_FALLBACK_PROGRAM);
+    printf("no P-85 %s soundfont; falling back to 0-%d\n", name, fallback);
     bank = 0;
-    voice = P85_FALLBACK_PROGRAM;
+    voice = fallback;
   }
 
   if (fluid_synth_program_select(fl_synth, channel, fl_sfont_id,

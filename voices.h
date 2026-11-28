@@ -74,8 +74,9 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
     break;
   }
 
-  // The P-85's E.Piano 2 is its own soundfont (P85_BANK), program 0, so the
-  // switch above took it for FluidR3's Grand Piano.  As loud as CC7 goes, and
+  // The P-85's voices are their own soundfonts (P85_BANK): E.Piano 2,
+  // program 0, which the switch above took for FluidR3's Grand Piano, and
+  // Grand Piano 2, program 1 (its level against FluidR3's not yet set).  As loud as CC7 goes, and
   // still ~2dB under FluidR3's E.Piano at Overlay's 107 even with p85-sf2.py
   // bringing the capture up to just under full scale; see P85_MIX_GAIN in
   // macapi.h.

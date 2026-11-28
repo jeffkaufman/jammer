@@ -243,12 +243,6 @@ static int jawharp_voice_on_key(const Key* key) {
   return jawharp_voice_for_note(key->note);
 }
 
-// Overlay's J, the P-85's E.Piano 2 (overlay_p85_key), while Overlay's
-// selected.  Caller must hold the lock.
-static bool overlay_p85_on_key(const Key* key) {
-  return !instrument_selected() &&
-    overlay_p85_key(c->selected_endpoint, key->note);
-}
 
 // A voice key with no voice on it does nothing while the jaw harp's selected.
 // Caller must hold the lock.
@@ -314,7 +308,6 @@ static bool endpoint_key_is_dead(const Key* key) {
   }
   int sel = c->selected_endpoint;
   if (breath_voice_on_key(key) >= 0) return false;  // J and K: tambourines
-  if (overlay_p85_on_key(key)) return false;        // J: the P-85
   if (key->lit == LIT_OCTAVE) return sel == ENDPOINT_DRUM;
   if (key->lit == LIT_EP_FLAG) return !endpoint_uses_flag(sel, key->arg);
   return false;
@@ -383,7 +376,6 @@ static const char* key_current_label(const Key* key) {
   if (breath_voice >= 0) return BREATH_VOICES[breath_voice].label;
   int jawharp = jawharp_voice_on_key(key);
   if (jawharp >= 0) return JAWHARP_VOICES[jawharp].label;
-  if (overlay_p85_on_key(key)) return P85_LABEL;
   if (c->selected_endpoint == ENDPOINT_DRUM && key->drum_label) {
     if (key->drum_label[0] == '\0') return NULL;  // blank with the drum
     return key->drum_label;
@@ -421,7 +413,6 @@ SPOKEN_ALIASES[] = {
   {"Acou\nBass", "acoustic bass"},
   {"E.\nPiano", "electric piano"},
   {"Bari\nSax", "baritone sax"},
-  {"Tub\nBells", "tubular bells"},
   {"VEL", "velocity"},
   {"FRAYG", "freygish"},
   {"FM", "frequency modulator", true},
@@ -440,8 +431,10 @@ SPOKEN_ALIASES[] = {
   {"Tamb\nShake", "tambourine shake"},
   {"MIXO\nLYDIAN", "mixolydian"},
   {"Mando\nlin", "mandolin"},
-  {P85_LABEL, "p 85"},
-  {P85_LABEL, "electric piano 2"},
+  // Not "electric piano 2", which starts like C's "electric piano", nor
+  // "p 85", which starts like both P-85 labels.
+  {P85_LABEL, "rhodes"},
+  {P85_GP2_LABEL, "grand piano 2"},
 };
 
 // A label as words to say: lower case, with the line breaks as spaces.
@@ -506,7 +499,6 @@ static int all_spoken_phrases(char (*out)[48], int max) {
   for (int i = 0; i < N_JAWHARP_VOICES; i++) {
     n = add_spoken_phrases(JAWHARP_VOICES[i].label, out, n, max);
   }
-  n = add_spoken_phrases(P85_LABEL, out, n, max);
   for (int i = 0; i < N_WHISTLE_VOICES; i++) {
     n = add_spoken_phrases(WHISTLE_VOICES[i].label, out, n, max);
   }
@@ -607,9 +599,6 @@ static bool key_is_lit(const Key* key) {
   int jawharp = jawharp_voice_on_key(key);
   if (jawharp >= 0) {
     return c->voices[ENDPOINT_JAWHARP] == JAWHARP_VOICES[jawharp].program;
-  }
-  if (overlay_p85_on_key(key)) {
-    return c->voices[ENDPOINT_OVERLAY] == VOICE_P85_EPIANO2;
   }
   if (drone_keys_active() && key->group == GROUP_VOICE) {
     int index = drone_voice_for(sel, key->note);

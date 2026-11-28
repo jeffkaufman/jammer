@@ -240,10 +240,13 @@ static const Key KEYS[] = {
    "Room 6", LIT_DRUM_VOICE, KIT_ROOM6, 4, 5.25, 1},
   {kVK_ANSI_B, 'B', 0, "B", NULL, "Saw\nLead", GROUP_VOICE, LIT_VOICE, 81,
    BLANK_ON_DRUM, 4, 6.25, 1},
-  {kVK_ANSI_N, 'N', 0, "N", NULL, "Bass\nLead", GROUP_VOICE, LIT_VOICE, 87,
+  // N and M: the P-85's E.Piano 2 and Grand Piano 2 (common.h).
+  {kVK_ANSI_N, 'N', 0, "N", NULL, P85_LABEL, GROUP_VOICE, LIT_VOICE,
+   VOICE_P85_EPIANO2,
    BLANK_ON_DRUM, 4, 7.25, 1},
   // BREATH HARD on the drum, next to BREATH FILL: a modifier there.
-  {kVK_ANSI_M, 'M', 0, "M", NULL, "Tub\nBells", GROUP_VOICE, LIT_VOICE, 15,
+  {kVK_ANSI_M, 'M', 0, "M", NULL, P85_GP2_LABEL, GROUP_VOICE, LIT_VOICE,
+   VOICE_P85_GPIANO2,
    "BREATH\nHARD", LIT_EP_FLAG, FLAG_BREATH_HARD, 4, 8.25, 1},
   // CHORD means nothing to the drum, so there it's whether the breath fills
   // out the kit (drum_breath_fills), kept in the drum's chord flag.

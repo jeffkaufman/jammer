@@ -710,53 +710,67 @@ static void test_percussion_bank_reaches_the_synth() {
   fl_settings = NULL;
 }
 
-// Overlay's J is the P-85's E.Piano 2: a voice of its own, one more than
-// there are voice keys, on the key whose DOWNBEAT Overlay has no use for.
-static void test_overlay_p85() {
+// N and M are the P-85's E.Piano 2 and Grand Piano 2: ordinary voice keys, so
+// any endpoint can have them -- the foot basses too -- and J and K stay DOWN
+// BEAT and UP BEAT everywhere.
+static void test_p85_voice_keys() {
   full_reset();
 
   select_ep("U");  // Overlay
-  const Key* j = key_for_cap("J");
-  CHECK(!key_is_dead(j), "J should be live on Overlay: it's the P-85");
-  CHECK(strcmp(key_current_label(j), P85_LABEL) == 0,
-        "J should say it's the P-85 on Overlay");
-  CHECK(!lit("J"), "J shouldn't be lit before it's picked");
-  bool downbeat = c->downbeat[ENDPOINT_OVERLAY];
-  press("J");
-  CHECK(c->voices[ENDPOINT_OVERLAY] == VOICE_P85_EPIANO2,
-        "J on Overlay should pick the P-85, not %d",
+  CHECK(strcmp(key_current_label(key_for_cap("N")), P85_LABEL) == 0 &&
+        strcmp(key_current_label(key_for_cap("M")), P85_GP2_LABEL) == 0,
+        "N and M should say they're the P-85's E.Piano 2 and Grand Piano 2");
+  press("N");
+  CHECK(c->voices[ENDPOINT_OVERLAY] == VOICE_P85_EPIANO2 && lit("N") &&
+        !lit("M"), "N should pick the P-85's E.Piano 2, not %d",
         c->voices[ENDPOINT_OVERLAY]);
-  CHECK(lit("J") && !lit("C"), "J should be lit, and only J");
-  CHECK(c->downbeat[ENDPOINT_OVERLAY] == downbeat,
-        "J on Overlay shouldn't touch DOWN BEAT");
-  press("J");
-  CHECK(c->voices[ENDPOINT_OVERLAY] == VOICE_P85_EPIANO2 && lit("J"),
-        "J again should leave the P-85 picked");
-
+  press("M");
+  CHECK(c->voices[ENDPOINT_OVERLAY] == VOICE_P85_GPIANO2 && lit("M") &&
+        !lit("N"), "M should pick the P-85's Grand Piano 2, not %d",
+        c->voices[ENDPOINT_OVERLAY]);
   press("C");
-  CHECK(c->voices[ENDPOINT_OVERLAY] == 4 && lit("C") && !lit("J"),
+  CHECK(c->voices[ENDPOINT_OVERLAY] == 4 && lit("C") && !lit("M"),
         "C should take Overlay back to the E.Piano");
 
-  // Everywhere else J is DOWN BEAT, as it always was.
-  select_ep("E");  // the arp, which reads it
-  int arp_voice = c->voices[ENDPOINT_ARP];
-  bool arp_downbeat = c->downbeat[ENDPOINT_ARP];
-  CHECK(strcmp(key_current_label(j), "DOWN\nBEAT") == 0,
-        "J should be DOWN BEAT on the arp");
+  // J and K on Overlay are its (unused) DOWN BEAT and UP BEAT again, not
+  // voices.
+  int voice = c->voices[ENDPOINT_OVERLAY];
   press("J");
-  CHECK(c->downbeat[ENDPOINT_ARP] != arp_downbeat &&
-        c->voices[ENDPOINT_ARP] == arp_voice,
-        "J on the arp should flip DOWN BEAT, not pick the P-85");
+  press("K");
+  CHECK(c->voices[ENDPOINT_OVERLAY] == voice,
+        "J and K on Overlay shouldn't pick a voice");
   press("J");
+  press("K");
 
-  // And the speech recognizer is told what to call it.
+  // A foot bass can have them too.
+  select_ep("W");
+  int fb = c->selected_endpoint;
+  press("M");
+  CHECK(c->voices[fb] == VOICE_P85_GPIANO2 && lit("M"),
+        "M should give a foot bass the P-85's Grand Piano 2, not %d",
+        c->voices[fb]);
+  press("N");
+  CHECK(c->voices[fb] == VOICE_P85_EPIANO2 && lit("N"),
+        "N should give a foot bass the P-85's E.Piano 2, not %d",
+        c->voices[fb]);
+
+  // On the drum M is still BREATH HARD.
+  select_ep("tab");
+  bool hard = c->drum_breath_hard;
+  press("M");
+  CHECK(c->drum_breath_hard != hard, "M on the drum should flip BREATH HARD");
+  press("M");
+
+  // And the speech recognizer is told what to call them.
   static char phrases[600][48];
   int n = all_spoken_phrases(phrases, 600);
-  bool found = false;
+  bool ep2 = false, gp2 = false;
   for (int i = 0; i < n; i++) {
-    if (strcmp(phrases[i], "electric piano 2") == 0) found = true;
+    if (strcmp(phrases[i], "rhodes") == 0) ep2 = true;
+    if (strcmp(phrases[i], "grand piano 2") == 0) gp2 = true;
   }
-  CHECK(found, "the recognizer should know \"electric piano 2\"");
+  CHECK(ep2 && gp2, "the recognizer should know \"rhodes\" and "
+        "\"grand piano 2\"");
 }
 
 // The P-85 comes from its own soundfont when it's there, and FluidR3's
@@ -772,22 +786,30 @@ static void test_p85_reaches_the_synth() {
   fl_synth = new_fluid_synth(fl_settings);
   fl_sfont_id = fluid_synth_sfload(fl_synth, "FluidR3_GM.sf2", 1);
   fl_p85_sfont_id = -1;
+  fl_p85_gp2_sfont_id = -1;
   int sfont, bank, program;
 
   full_reset();
   select_ep("U");
-  press("J");
+  press("N");
   fluid_synth_get_program(fl_synth, ENDPOINT_OVERLAY, &sfont, &bank, &program);
   CHECK(sfont == fl_sfont_id && bank == 0 && program == P85_FALLBACK_PROGRAM,
         "without the P-85 soundfont Overlay should fall back to FluidR3's "
         "E.Piano, not %d:%d-%d", sfont, bank, program);
+  press("M");
+  fluid_synth_get_program(fl_synth, ENDPOINT_OVERLAY, &sfont, &bank, &program);
+  CHECK(sfont == fl_sfont_id && bank == 0 &&
+        program == P85_GP2_FALLBACK_PROGRAM,
+        "without the P-85 Grand Piano 2 soundfont M should fall "
+        "back to FluidR3's Grand Piano, not %d:%d-%d", sfont, bank, program);
+  press("C");
 
   const char* p85 = "samples/p85-epiano2/p85-epiano2.sf2";
   if (access(p85, R_OK) == 0) {
     fl_p85_sfont_id = fluid_synth_sfload(fl_synth, p85, 0);
     CHECK(fl_p85_sfont_id != FLUID_FAILED, "couldn't load %s", p85);
     press("C");
-    press("J");
+    press("N");
     fluid_synth_get_program(fl_synth, ENDPOINT_OVERLAY, &sfont, &bank,
                             &program);
     CHECK(sfont == fl_p85_sfont_id && bank == P85_BANK && program == 0,
@@ -802,12 +824,32 @@ static void test_p85_reaches_the_synth() {
     printf("no %s, skipping the loaded half of the P-85 check\n", p85);
   }
 
+  const char* gp2 = "samples/p85-gpiano2/p85-gpiano2.sf2";
+  if (access(gp2, R_OK) == 0) {
+    fl_p85_gp2_sfont_id = fluid_synth_sfload(fl_synth, gp2, 0);
+    CHECK(fl_p85_gp2_sfont_id != FLUID_FAILED, "couldn't load %s", gp2);
+    select_ep("U");
+    press("M");
+    fluid_synth_get_program(fl_synth, ENDPOINT_OVERLAY, &sfont, &bank,
+                            &program);
+    CHECK(sfont == fl_p85_gp2_sfont_id && bank == P85_BANK && program == 1,
+          "with the Grand Piano 2 soundfont M should play it, not "
+          "%d:%d-%d", sfont, bank, program);
+    fluid_synth_program_change(fl_synth, ENDPOINT_LOW, 0);
+    fluid_synth_get_program(fl_synth, ENDPOINT_LOW, &sfont, &bank, &program);
+    CHECK(sfont == fl_sfont_id,
+          "the P-85 Grand Piano 2 soundfont shadowed FluidR3's Grand Piano");
+  } else {
+    printf("no %s, skipping the Grand Piano 2 half of the P-85 check\n", gp2);
+  }
+
   full_reset();
   delete_fluid_synth(fl_synth);
   delete_fluid_settings(fl_settings);
   fl_synth = NULL;
   fl_settings = NULL;
   fl_p85_sfont_id = -1;
+  fl_p85_gp2_sfont_id = -1;
 }
 
 // The two foot basses on 2 and 3 exist to be the original plus a fixed set of
@@ -5361,7 +5403,7 @@ int main() {
   test_build_voices();
   test_vocoder();
   test_percussion_bank_reaches_the_synth();
-  test_overlay_p85();
+  test_p85_voice_keys();
   test_p85_reaches_the_synth();
   test_extra_footbasses();
   test_drones();

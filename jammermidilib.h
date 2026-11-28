@@ -568,13 +568,10 @@ static bool is_voice_key(int note) {
   return false;
 }
 
-// Overlay's J is the P-85's E.Piano 2 (VOICE_P85_EPIANO2, in common.h): one
-// more voice than there are voice keys, on a key whose flag, DOWNBEAT, the
-// piano-played endpoints have no use for (endpoint_uses_flag in keypad.h).
+// The voice keys N and M are the P-85's E.Piano 2 and Grand Piano 2
+// (VOICE_P85_EPIANO2 and VOICE_P85_GPIANO2, in common.h).
 #define P85_LABEL "P85\nEP2"
-static bool overlay_p85_key(int endpoint, int note) {
-  return endpoint == ENDPOINT_OVERLAY && note == 'J';
-}
+#define P85_GP2_LABEL "P85\nGP2"
 
 #define CHORD_MAJOR 0
 #define CHORD_MINOR 1
@@ -2647,10 +2644,6 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
     }
     if (is_voice_key(note_in)) return;
   }
-  if (overlay_p85_key(c->selected_endpoint, note_in)) {
-    select_voice(c, VOICE_P85_EPIANO2);
-    return;
-  }
 
   switch (note_in) {
   case ESCAPE:
@@ -2920,9 +2913,9 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
   case 'S': select_voice(c, 38); return;
   case 'D': select_voice(c, 32); return;
     // rejected 12, 0, 8, 45, 33, 5, 12
-  case 'N': select_voice(c, 87); return;
+  case 'N': select_voice(c, VOICE_P85_EPIANO2); return;
   case 'F': select_voice(c, 16); return;
-  case 'M': select_voice(c, 15); return;
+  case 'M': select_voice(c, VOICE_P85_GPIANO2); return;
   case 'G': select_voice(c, 35); return;
   case 'H': select_voice(c, 18); return;
   // continuous
