@@ -447,10 +447,8 @@ static int channel_route_endpoint(int channel) {
 }
 
 // A channel's own gain in the mix, on top of CC7, for a voice CC7 can't bring
-// up far enough: the P-85 (choose_voice sets it).  At CC7 127 it's ~2.3dB
-// under FluidR3's E.Piano at Overlay's 107 (A-weighted, C2-C6 at velocities
-// 64 and 100), and its attacks are sharper: at the same loudness its peaks are
-// ~5dB higher.  So unity until it's set by ear.
+// up far enough: the P-85 (choose_voice sets it).  Unity: CC7 levels both
+// P-85 voices (voices.h), with room to spare.
 // The bits are a float; 0 means 1.
 #define P85_MIX_GAIN 1.0f
 static _Atomic float channel_voice_gain[SYNTH_CHANNELS];

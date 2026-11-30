@@ -76,12 +76,15 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
 
   // The P-85's voices are their own soundfonts (P85_BANK): E.Piano 2,
   // program 0, which the switch above took for FluidR3's Grand Piano, and
-  // Grand Piano 2, program 1 (its level against FluidR3's not yet set).  As loud as CC7 goes, and
-  // still ~2dB under FluidR3's E.Piano at Overlay's 107 even with p85-sf2.py
-  // bringing the capture up to just under full scale; see P85_MIX_GAIN in
-  // macapi.h.
+  // Grand Piano 2, program 1.  Grand Piano 2 is levelled to Bari Sax at
+  // Overlay, like the jaw harp's voices: perceived loudness (loudness.h),
+  // C2-C6 at Overlay's velocity 75, within 0.1dB.  E.Piano 2 is 2dB under
+  // Bari Sax, by ear: its sharp attacks made it sound louder than it
+  // measured.  At 127 they were 2.7dB and 4.7dB over Bari Sax.  FluidR3's
+  // E.Piano at Overlay's 107 is about 5dB over Bari Sax, the loudest of the
+  // melody voices.
   if (bank == P85_BANK) {
-    volume = 127;
+    volume = 97;
   }
 
   // The drones level their pads themselves; see DRONE_VOICES.  And the jaw

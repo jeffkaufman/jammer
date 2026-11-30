@@ -121,22 +121,27 @@ the physical keyboard in the middle, and what it actually does underneath:
   one loop, with the SF2 volume envelope doing the fade -- and matches a
   velocity sweep of C4 to within about 0.4dB per harmonic.  So turn on VEL
   (`.`) for it, or every note plays at 75, in the second layer, and never
-  barks.  `M` is its Grand Piano 2: one recording per group of keys, and for
-  softer notes the same recording through a gentle lowpass that opens with
-  velocity (fully from ~113), with a velocity curve that differs by key; the
-  soundfont matches the P-85 within about 0.4dB in level and 1.3dB in tone
-  (1/3-octave bands).  Both are at 127, as loud as CC7 goes; E.Piano 2 is
-  about 2dB under the E.Piano on `C`, and Grand Piano 2's level against the
-  other voices isn't set yet.  `P85_MIX_GAIN` in `macapi.h` can bring them up
-  in the mix, at unity until set by ear.  Both are mono, for jammer's
-  one-side-per-voice panning.  They're their own soundfonts, bank 100
-  programs 0 and 1: `samples/p85-epiano2/p85-epiano2.sf2` (20MB, built by
+  barks.  `M` is its Grand Piano 2 from B2 up: one recording per group of
+  keys, and for softer notes the same recording through a gentle lowpass that
+  opens with velocity (fully from ~113), with a velocity curve that differs by
+  key; the soundfont matches the P-85 within about 0.4dB in level and 1.3dB in
+  tone (1/3-octave bands).  Below B2 it's my Yamaha P-121's Piano variation 1,
+  which plays the same recordings as Grand Piano 2 from B2 to G6 but its own
+  in the bass, which I preferred 20 times out of 20 in a blind test.  It
+  joins at B2 with variation 1's own balance between bass and middle, on Grand
+  Piano 2's velocity curve (`gp2-hybrid-sf2.py`).  Both are at CC7 97
+  (`voices.h`): Grand Piano 2 levelled to Bari Sax by perceived loudness at
+  Overlay's velocity, and E.Piano 2 2dB under that, by ear, for its sharp
+  attacks; FluidR3's E.Piano on `C` is about 5dB louder than Bari Sax.  Both
+  are mono, for jammer's one-side-per-voice panning.  They're their own
+  soundfonts, bank 100 programs 0 and 1: `samples/p85-epiano2/p85-epiano2.sf2` (20MB, built by
   `p85-sf2.py` from 352 recordings, 570MB; needs numpy, scipy and soundfile)
-  and `samples/p85-gpiano2/p85-gpiano2.sf2` (100MB, built by
+  and `samples/p85-gpiano2/p85-gpiano2.sf2` (125MB, built by
+  `gp2-hybrid-sf2.py` from Grand Piano 2's soundfont -- itself built by
   `p85-gpiano2-sf2.py` from 176 recordings, 420MB; needs numpy and
-  soundfile).  The P-85 stops at A0, but both go down to E0, for keyboards
-  that do: A0's sample stretched down (`--low-key` sets the lowest).  MIDI to
-  a P-85 ignores its panel buttons: E.Piano 2 is bank LSB 122, program 4
+  soundfile -- and the P-121 variation 1 soundfont).  The P-85 stops at A0,
+  but both go down to E0, for keyboards that do: A0's sample stretched down
+  (`--low-key` sets the lowest).  MIDI to a P-85 ignores its panel buttons: E.Piano 2 is bank LSB 122, program 4
   (0-based), Grand Piano 2 LSB 112, program 0, and with nothing sent it plays
   Grand Piano 1.  `samples/` is gitignored and never goes into Jammer.app:
   Yamaha's manual allows copies of its sounds for personal use only.  Jammer
@@ -477,11 +482,11 @@ $ make run-mac
 
 #### On a new computer: the P-85 voices
 
-`N` and `M` play captures of my Yamaha P-85's E.Piano 2 and Grand Piano 2,
-and none of it is in git: Yamaha allows copies of its sounds for personal use
-only, so `samples/` is gitignored and stays out of `Jammer.app`.  Without
-them `N` falls back to FluidR3's E.Piano and `M` to its Grand Piano, and the
-startup log says nothing about the P-85; with them the log has
+`N` and `M` play captures of my Yamaha P-85's E.Piano 2 and Grand Piano 2
+(with my P-121's Piano variation 1 below B2), and none of it is in git:
+Yamaha allows copies of its sounds for personal use only, so `samples/` is
+gitignored and stays out of `Jammer.app`.  Without them `N` falls back to
+FluidR3's E.Piano and `M` to its Grand Piano, and the startup log says nothing about the P-85; with them the log has
 `loaded soundfont .../samples/p85-epiano2/p85-epiano2.sf2` and
 `.../samples/p85-gpiano2/p85-gpiano2.sf2`.
 
@@ -495,10 +500,15 @@ $ mkdir -p samples/p85-epiano2 samples/p85-gpiano2
 $ cp "<Drive>/electronic-instruments/yamaha-p85-epiano2/p85-epiano2.sf2" \
      samples/p85-epiano2/
 $ cp "<Drive>/electronic-instruments/yamaha-p85-gpiano2/p85-gpiano2.sf2" \
-     samples/p85-gpiano2/
+     samples/p85-gpiano2/p85-gpiano2-p85only.sf2
+$ python3 -m venv /tmp/p85-venv && /tmp/p85-venv/bin/pip install numpy
+$ /tmp/p85-venv/bin/python gp2-hybrid-sf2.py \
+     samples/p85-gpiano2/p85-gpiano2-p85only.sf2 \
+     "<Drive>/electronic-instruments/yamaha-p121-piano-var1/soundfont/p121-piano-var1.sf2" \
+     samples/p85-gpiano2/p85-gpiano2.sf2
 ```
 
-That's all jammer needs (20MB and 100MB).  It also finds them via
+That's all jammer needs (20MB and 125MB).  It also finds them via
 `$JAMMER_P85_SOUNDFONT` and `$JAMMER_P85_GP2_SOUNDFONT`, and `Jammer.app`
 looks in `~/code/jammer/samples/`.
 
@@ -511,8 +521,11 @@ scipy, for `p85-sf2.py`):
 $ python3 -m venv /tmp/p85-venv
 $ /tmp/p85-venv/bin/pip install numpy scipy soundfile
 $ /tmp/p85-venv/bin/python p85-sf2.py           # samples/p85-epiano2/p85-epiano2.sf2
-$ /tmp/p85-venv/bin/python p85-gpiano2-sf2.py   # samples/p85-gpiano2/p85-gpiano2.sf2
+$ /tmp/p85-venv/bin/python p85-gpiano2-sf2.py \
+     --out=samples/p85-gpiano2/p85-gpiano2-p85only.sf2
 ```
+
+and then `gp2-hybrid-sf2.py` as above, for Grand Piano 2.
 
 Copy the result back to the Drive folder so the two stay in step.  The
 recordings can't be remade without the P-85 itself: never delete the Drive

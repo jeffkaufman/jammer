@@ -5,7 +5,9 @@
   depend on files that are deliberately not in git:
   `samples/p85-epiano2/p85-epiano2.sf2` and
   `samples/p85-gpiano2/p85-gpiano2.sf2`, built by `p85-sf2.py` and
-  `p85-gpiano2-sf2.py` from recordings kept in Jeff's Google Drive.  To get
+  `p85-gpiano2-sf2.py` from recordings kept in Jeff's Google Drive (the
+  second then spliced by `gp2-hybrid-sf2.py` with a P-121 Piano variation 1
+  soundfont below B2).  To get
   them working on a new computer, follow "On a new computer: the P-85 voices"
   in README.md.
 - Never commit anything under `samples/`, and never put it into Jammer.app,

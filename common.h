@@ -26,7 +26,8 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
 // It's the N voice key.
 //
 // Its Grand Piano 2 likewise, samples/p85-gpiano2/p85-gpiano2.sf2 (built by
-// p85-gpiano2-sf2.py), program 1 in the same bank, falling back to FluidR3's
+// p85-gpiano2-sf2.py, with the P-121's Piano variation 1 below B2 spliced in by
+// gp2-hybrid-sf2.py), program 1 in the same bank, falling back to FluidR3's
 // Grand Piano.  The M voice key.
 #define P85_BANK 100
 #define VOICE_P85_EPIANO2 (P85_BANK * 128)
