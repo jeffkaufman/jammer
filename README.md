@@ -134,14 +134,16 @@ the physical keyboard in the middle, and what it actually does underneath:
   Overlay's velocity, and E.Piano 2 2dB under that, by ear, for its sharp
   attacks; FluidR3's E.Piano on `C` is about 5dB louder than Bari Sax.  Both
   are mono, for jammer's one-side-per-voice panning.  They're their own
-  soundfonts, bank 100 programs 0 and 1: `samples/p85-epiano2/p85-epiano2.sf2` (20MB, built by
+  soundfonts, bank 100 programs 0 and 1:
+  `samples/p85-epiano2/p85-epiano2.sf2` (20MB, built by
   `p85-sf2.py` from 352 recordings, 570MB; needs numpy, scipy and soundfile)
   and `samples/p85-gpiano2/p85-gpiano2.sf2` (125MB, built by
   `gp2-hybrid-sf2.py` from Grand Piano 2's soundfont -- itself built by
   `p85-gpiano2-sf2.py` from 176 recordings, 420MB; needs numpy and
   soundfile -- and the P-121 variation 1 soundfont).  The P-85 stops at A0,
   but both go down to E0, for keyboards that do: A0's sample stretched down
-  (`--low-key` sets the lowest).  MIDI to a P-85 ignores its panel buttons: E.Piano 2 is bank LSB 122, program 4
+  (`--low-key` sets the lowest).  MIDI to a P-85 ignores its panel buttons:
+  E.Piano 2 is bank LSB 122, program 4
   (0-based), Grand Piano 2 LSB 112, program 0, and with nothing sent it plays
   Grand Piano 1.  `samples/` is gitignored and never goes into Jammer.app:
   Yamaha's manual allows copies of its sounds for personal use only.  Jammer
@@ -486,7 +488,8 @@ $ make run-mac
 (with my P-121's Piano variation 1 below B2), and none of it is in git:
 Yamaha allows copies of its sounds for personal use only, so `samples/` is
 gitignored and stays out of `Jammer.app`.  Without them `N` falls back to
-FluidR3's E.Piano and `M` to its Grand Piano, and the startup log says nothing about the P-85; with them the log has
+FluidR3's E.Piano and `M` to its Grand Piano, and the startup log says
+nothing about the P-85; with them the log has
 `loaded soundfont .../samples/p85-epiano2/p85-epiano2.sf2` and
 `.../samples/p85-gpiano2/p85-gpiano2.sf2`.
 
