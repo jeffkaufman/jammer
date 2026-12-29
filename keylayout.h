@@ -93,7 +93,8 @@ static const Key KEYS[] = {
    NOLABEL, 0, 0, 1.5},
   {kVK_F1, F1, 0, "F1", "ER", "CLEAR\nENDPT", GROUP_MODIFIER, LIT_NEVER, 0,
    NOLABEL, 0, 2, 1},
-  {kVK_F2, F2, 0, "F2", "TB", "TALK\nBOX", GROUP_MODIFIER, LIT_EP_FLAG, FLAG_TALKBOX,
+  {kVK_F2, F2, 0, "F2", "TB", "TALK\nBOX", GROUP_MODIFIER, LIT_EP_FLAG,
+   FLAG_TALKBOX,
    NOLABEL, 0, 3, 1},
   // Number recognition: Drum Some, with a spoken number choosing the chord
   // instead of the feet (speech.h).  One of the three ways of choosing, with
@@ -130,15 +131,18 @@ static const Key KEYS[] = {
   // nothing to handle_keypad -- it makes its own sound rather than playing a
   // fluidsynth channel -- so its note is 0 and keypad.h dispatches it by its
   // LIT_WHISTLE_ON marker instead.  Shift selects it, as with an endpoint.
-  {kVK_ANSI_1, 0, 0, "1", "WH", "Whistle\nBass", GROUP_WHISTLE, LIT_WHISTLE_ON, 0,
+  {kVK_ANSI_1, 0, 0, "1", "WH", "Whistle\nBass", GROUP_WHISTLE,
+   LIT_WHISTLE_ON, 0,
    NOLABEL, 1, 1, 1},
   // Two more foot basses, cleared to different rhythmic treatments so they
   // can run alongside the original -- see clear_footbass_2 / _3.  Toggles and
   // selects like any other endpoint, on the green of the qwerty row rather
   // than the whistle's pink, because that is what they are.
-  {kVK_ANSI_2, 's', 't', "2", "FB2", "Bounce\nBass", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_2, KEY_FOOTBASS_2, KEY_SELECT_FOOTBASS_2, "2", "FB2",
+   "Bounce\nBass", GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_FOOTBASS_2, NOLABEL, 1, 2, 1},
-  {kVK_ANSI_3, 'u', 'v', "3", "FB3", "Skip\nBass", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_3, KEY_FOOTBASS_3, KEY_SELECT_FOOTBASS_3, "3", "FB3",
+   "Skip\nBass", GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_FOOTBASS_3, NOLABEL, 1, 3, 1},
   // The breath sweeps, which shape the whole mix as you blow and leave it be
   // when you don't.  Whole-rig, like Kick Duck between them.  "Sweep" first:
@@ -157,9 +161,11 @@ static const Key KEYS[] = {
    LIT_GLOBAL_FLAG, GLOBAL_PEAK_SWEEP, NOLABEL, 1, 7, 1},
   // A second drone bass and chord, for layering two pads.  They sit over I
   // and O, where the first pair are.
-  {kVK_ANSI_8, 'w', 'x', "8", "Db2", "Pad\nBass", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_8, KEY_DRONE_BASS_2, KEY_SELECT_DRONE_BASS_2, "8", "Db2",
+   "Pad\nBass", GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_DRONE_BASS_2, NOLABEL, 1, 8, 1},
-  {kVK_ANSI_9, 'y', 'z', "9", "Dc2", "Pad\nChord", GROUP_TOGGLE,
+  {kVK_ANSI_9, KEY_DRONE_CHORD_2, KEY_SELECT_DRONE_CHORD_2, "9", "Dc2",
+   "Pad\nChord", GROUP_TOGGLE,
    LIT_EP_ON, ENDPOINT_DRONE_CHORD_2, NOLABEL, 1, 9, 1},
   {kVK_ANSI_0, '0', 0, "0", "J/R", "JIG", GROUP_GLOBAL, LIT_GLOBAL_FLAG,
    GLOBAL_JIG, NOLABEL, 1, 10, 1},
@@ -173,25 +179,33 @@ static const Key KEYS[] = {
    GROUP_GLOBAL, LIT_GLOBAL_FLAG, GLOBAL_VOICE_LEAD, NOLABEL, 1, 13, 2},
 
   // ---- qwerty row: turn endpoints on and off, shift to select one ---------
-  {kVK_Tab, TAB, '`', "tab", "d", "Drum\nKit", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_Tab, TAB, KEY_SELECT_DRUM, "tab", "d", "Drum\nKit", GROUP_TOGGLE,
+   LIT_EP_ON,
    ENDPOINT_DRUM, NOLABEL, 2, 0, 1.5},
-  {kVK_ANSI_Q, 'Q', '1', "Q", "JH", "Jaw\nharp", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_Q, 'Q', KEY_SELECT_JAWHARP, "Q", "JH", "Jaw\nharp", GROUP_TOGGLE,
+   LIT_EP_ON,
    ENDPOINT_JAWHARP, NOLABEL, 2, 1.5, 1},
-  {kVK_ANSI_W, 'W', '2', "W", "FB", "Foot\nBass", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_W, 'W', KEY_SELECT_FOOTBASS, "W", "FB", "Foot\nBass",
+   GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_FOOTBASS, NOLABEL, 2, 2.5, 1},
-  {kVK_ANSI_E, 'E', '3', "E", "ARP", "Arpeg\ngiator", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_E, 'E', KEY_SELECT_ARP, "E", "ARP", "Arpeg\ngiator", GROUP_TOGGLE,
+   LIT_EP_ON,
    ENDPOINT_ARP, NOLABEL, 2, 3.5, 1},
-  {kVK_ANSI_R, 'R', '4', "R", "FX", "Flex", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_R, 'R', KEY_SELECT_FLEX, "R", "FX", "Flex", GROUP_TOGGLE,
+   LIT_EP_ON,
    ENDPOINT_FLEX, NOLABEL, 2, 4.5, 1},
-  {kVK_ANSI_T, 'T', '5', "T", "L", "Low", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_T, 'T', KEY_SELECT_LOW, "T", "L", "Low", GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_LOW, NOLABEL, 2, 5.5, 1},
-  {kVK_ANSI_Y, 'Y', '6', "Y", "H", "Upper", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_Y, 'Y', KEY_SELECT_HI, "Y", "H", "Upper", GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_HI, NOLABEL, 2, 6.5, 1},
-  {kVK_ANSI_U, 'U', '7', "U", "Ov", "Over\nlay", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_U, 'U', KEY_SELECT_OVERLAY, "U", "Ov", "Over\nlay", GROUP_TOGGLE,
+   LIT_EP_ON,
    ENDPOINT_OVERLAY, NOLABEL, 2, 7.5, 1},
-  {kVK_ANSI_I, 'I', '8', "I", "Db", "Drone\nBass", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_I, 'I', KEY_SELECT_DRONE_BASS, "I", "Db", "Drone\nBass",
+   GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_DRONE_BASS, NOLABEL, 2, 8.5, 1},
-  {kVK_ANSI_O, 'O', '9', "O", "Dc", "Drone\nChord", GROUP_TOGGLE, LIT_EP_ON,
+  {kVK_ANSI_O, 'O', KEY_SELECT_DRONE_CHORD, "O", "Dc", "Drone\nChord",
+   GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_DRONE_CHORD, NOLABEL, 2, 9.5, 1},
   {kVK_ANSI_P, 'P', 0, "P", "II", "DOUB\nLED", GROUP_MODIFIER, LIT_EP_FLAG,
    FLAG_DOUBLED, NOLABEL, 2, 10.5, 1},

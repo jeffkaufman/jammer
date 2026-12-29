@@ -97,6 +97,30 @@
 #define BREATH_GATE_SELECT (')')
 // And the Mac's delete, VOICE LEAD, for every drone at once.
 #define VOICE_LEAD_TOGGLE ('*')
+// The rest are the character on the key that sends them -- 'W' toggles the
+// foot bass, 'J' is DOWNBEAT -- except these, which aren't on the key they
+// look like.  Selecting an endpoint was once the number row's job, so
+// "select the foot bass" is still '2', though it's shift-W that sends it and
+// the 2 key is the second foot bass; and the endpoints added since took
+// what letters were left.
+#define KEY_SELECT_DRUM ('`')
+#define KEY_SELECT_JAWHARP ('1')
+#define KEY_SELECT_FOOTBASS ('2')
+#define KEY_SELECT_ARP ('3')
+#define KEY_SELECT_FLEX ('4')
+#define KEY_SELECT_LOW ('5')
+#define KEY_SELECT_HI ('6')
+#define KEY_SELECT_OVERLAY ('7')
+#define KEY_SELECT_DRONE_BASS ('8')
+#define KEY_SELECT_DRONE_CHORD ('9')
+#define KEY_FOOTBASS_2 ('s')
+#define KEY_SELECT_FOOTBASS_2 ('t')
+#define KEY_FOOTBASS_3 ('u')
+#define KEY_SELECT_FOOTBASS_3 ('v')
+#define KEY_DRONE_BASS_2 ('w')
+#define KEY_SELECT_DRONE_BASS_2 ('x')
+#define KEY_DRONE_CHORD_2 ('y')
+#define KEY_SELECT_DRONE_CHORD_2 ('z')
 
 #define MODE_MAJOR 1
 #define MODE_MIXO 2
@@ -2666,99 +2690,94 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
     reload_voice_setting(c);
     update_breath_fx();  // and the Breath Gate's own sounds
     return;
-  case '`':
+  case KEY_SELECT_DRUM:
     c->selected_endpoint = ENDPOINT_DRUM;
     return;
-  case 'r': // tab
+  case TAB:
     toggle_endpoint(ENDPOINT_DRUM);
     return;
-  case '1':
+  case KEY_SELECT_JAWHARP:
     c->selected_endpoint = ENDPOINT_JAWHARP;
     return;
   case 'Q':
     toggle_endpoint(ENDPOINT_JAWHARP);
     return;
-  case '2':
+  case KEY_SELECT_FOOTBASS:
     c->selected_endpoint = ENDPOINT_FOOTBASS;
     return;
   case 'W':
     toggle_endpoint(ENDPOINT_FOOTBASS);
     update_bass(/*force_refresh=*/true);
     return;
-  case '3':
+  case KEY_SELECT_ARP:
     c->selected_endpoint = ENDPOINT_ARP;
     return;
   case 'E':
     toggle_endpoint(ENDPOINT_ARP);
     update_bass(/*force_refresh=*/true);
     return;
-  // The extra foot basses.  Their pseudo-notes are 's'..'v' rather than
-  // anything mnemonic because the obvious ones are taken: '2' and '3' have
-  // meant "select the foot bass" and "select the arp" since the beginning,
-  // and the number row keys carry these instead.
-  case 't':
+  // The extra foot basses, on the 2 and 3 keys.
+  case KEY_SELECT_FOOTBASS_2:
     c->selected_endpoint = ENDPOINT_FOOTBASS_2;
     return;
-  case 's':
+  case KEY_FOOTBASS_2:
     toggle_endpoint(ENDPOINT_FOOTBASS_2);
     update_bass(/*force_refresh=*/true);
     return;
-  case 'v':
+  case KEY_SELECT_FOOTBASS_3:
     c->selected_endpoint = ENDPOINT_FOOTBASS_3;
     return;
-  case 'u':
+  case KEY_FOOTBASS_3:
     toggle_endpoint(ENDPOINT_FOOTBASS_3);
     update_bass(/*force_refresh=*/true);
     return;
-  case '4':
+  case KEY_SELECT_FLEX:
     c->selected_endpoint = ENDPOINT_FLEX;
     return;
   case 'R':
     toggle_endpoint(ENDPOINT_FLEX);
     return;
-  case '5':
+  case KEY_SELECT_LOW:
     c->selected_endpoint = ENDPOINT_LOW;
     return;
   case 'T':
     toggle_endpoint(ENDPOINT_LOW);
     return;
-  case '6':
+  case KEY_SELECT_HI:
     c->selected_endpoint = ENDPOINT_HI;
     return;
   case 'Y':
     toggle_endpoint(ENDPOINT_HI);
     return;
-  case '7':
+  case KEY_SELECT_OVERLAY:
     c->selected_endpoint = ENDPOINT_OVERLAY;
     return;
   case 'U':
     toggle_endpoint(ENDPOINT_OVERLAY);
     return;
-  case '8':
+  case KEY_SELECT_DRONE_BASS:
     c->selected_endpoint = ENDPOINT_DRONE_BASS;
     return;
   case 'I':
     toggle_endpoint(ENDPOINT_DRONE_BASS);
     return;
-  case '9':
+  case KEY_SELECT_DRONE_CHORD:
     c->selected_endpoint = ENDPOINT_DRONE_CHORD;
     return;
   case 'O':
     toggle_endpoint(ENDPOINT_DRONE_CHORD);
     return;
-  // The second drones.  'w'..'z' for the same reason the extra foot basses
-  // are 's'..'v': '8' and '9' already mean "select the first drones", and
-  // the Mac's own 8 and 9 carry these instead.
-  case 'x':
+  // The second drones, on the 8 and 9 keys.
+  case KEY_SELECT_DRONE_BASS_2:
     c->selected_endpoint = ENDPOINT_DRONE_BASS_2;
     return;
-  case 'w':
+  case KEY_DRONE_BASS_2:
     toggle_endpoint(ENDPOINT_DRONE_BASS_2);
     return;
-  case 'z':
+  case KEY_SELECT_DRONE_CHORD_2:
     c->selected_endpoint = ENDPOINT_DRONE_CHORD_2;
     return;
-  case 'y':
+  case KEY_DRONE_CHORD_2:
     toggle_endpoint(ENDPOINT_DRONE_CHORD_2);
     return;
 
