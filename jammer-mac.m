@@ -123,6 +123,11 @@ static void scale_degree(int note, char* out, size_t len) {
 // rate (output_rate_ok), for the audio row; empty otherwise.  Main thread.
 static char output_rate_note[200] = "";
 
+// What the output was asked to be, as asked -- "Scarlett", say, not what it
+// resolved to -- so that if the device goes away and the synth ends up on the
+// default, the watchdog below knows what to go back to when it returns.
+static char wanted_output[256] = "default";
+
 // A consistent read of everything the GUI draws, so we can let go of the lock
 // before doing any actual drawing.
 typedef struct {
@@ -143,6 +148,9 @@ typedef struct {
   char audio_device[256];
   bool audio_to_vsl;   // into VSL Mixer's inputs 1-2 (vsllink.h)
   char output_rate_note[200];  // why not on the device asked for (output_rate_ok)
+  int output_reopens;          // by the watchdog
+  int output_stalled_s;        // not asking for audio, for this long
+  char output_wanted[256];     // what was asked for, if it isn't what's playing
   double gain;
   char talkbox_device[WHISTLE_DEVICE_NAME_MAX];  // or empty, if none's open
   char talkbox_error[256];
@@ -199,6 +207,10 @@ typedef struct {
 // How many times the watchdog (see "Keeping the audio open") has had to bring
 // the microphone back, shown on the whistle row so it isn't a secret.
 static int whistle_reopens;
+// The same for the output, on the audio row, and how long it has been since
+// the output last asked for a block, in seconds: 0 while it's playing.
+static int output_reopens;
+static int output_stalled_s;
 
 static void take_snapshot(Snapshot* s) {
   LOCK();
@@ -232,6 +244,14 @@ static void take_snapshot(Snapshot* s) {
     atomic_load_explicit(&vsl_link_active, memory_order_relaxed);
   snprintf(s->output_rate_note, sizeof(s->output_rate_note), "%s",
            output_rate_note);
+  s->output_reopens = output_reopens;
+  s->output_stalled_s = output_stalled_s;
+  // Asked for an interface and playing out of the system default: the
+  // interface has gone, or wouldn't open.
+  bool fell_back = strcmp(audio_device, "default") == 0 &&
+                   strcmp(wanted_output, "default") != 0;
+  snprintf(s->output_wanted, sizeof(s->output_wanted), "%s",
+           fell_back ? wanted_output : "");
   snprintf(s->talkbox_device, sizeof(s->talkbox_device), "%s",
            talkbox_device_name);
   snprintf(s->talkbox_error, sizeof(s->talkbox_error), "%s", talkbox_error);
@@ -979,19 +999,35 @@ static CGFloat text_width(NSString* s, NSFont* font) {
 
   // %@, not %s, for anything that isn't plain ASCII: %s takes the system's
   // old 8-bit encoding, which turns a UTF-8 arrow into three wrong letters.
-  NSString* audio = [NSString stringWithFormat:@"♪ %@%@   vol %3d%%%@",
+  NSMutableString* audio = [NSMutableString
+    stringWithFormat:@"♪ %@%@   vol %3d%%%@",
                      @(snapshot.audio_device),
                      snapshot.audio_to_vsl ? @" → VSL Mixer in 1-2" : @"",
                      (int)(snapshot.gain * 100 + 0.5),
                      snapshot.output_rate_note[0]
                        ? [NSString stringWithFormat:@"   (%@)",
                           @(snapshot.output_rate_note)] : @""];
+  // What's wrong with the output, if anything is: you'd hear it stop, but
+  // not why, and you wouldn't hear it move to the laptop's speakers from the
+  // other side of a PA.  Red while nothing is asking for audio.
+  bool trouble = false;
+  if (snapshot.output_stalled_s > 0) {
+    [audio appendFormat:@"   NO AUDIO %ds", snapshot.output_stalled_s];
+    trouble = true;
+  }
+  if (snapshot.output_wanted[0]) {
+    [audio appendFormat:@"   no %@", @(snapshot.output_wanted)];
+  }
+  if (snapshot.output_reopens > 0) {
+    [audio appendFormat:@"   reopened %d×", snapshot.output_reopens];
+  }
   [self drawString:audio
             inRect:NSMakeRect(VIEW_PAD, y,
                               self.bounds.size.width - 2 * VIEW_PAD, 24)
               font:font
-             color:[NSColor colorWithSRGBRed:1.00 green:0.63
-                                        blue:0.20 alpha:1]
+             color:trouble
+               ? [NSColor colorWithSRGBRed:1.00 green:0.30 blue:0.25 alpha:1]
+               : [NSColor colorWithSRGBRed:1.00 green:0.63 blue:0.20 alpha:1]
           centered:NO];
 
   // The mandolin, after it: on or off, and its voices.
@@ -1704,10 +1740,6 @@ static void check_output_device(const char* resolved) {
   set_audio_device(resolved);
 }
 
-// What the output was asked to be, as asked -- "Scarlett", say, not what it
-// resolved to -- so that if the device goes away and the synth ends up on the
-// default, the watchdog below knows what to go back to when it returns.
-static char wanted_output[256] = "default";
 
 // Whether jammer can play through `resolved` at the rate it's running at.
 // Everything is set up for one rate at launch -- the synth, the microphone,
@@ -1992,11 +2024,17 @@ static void flash_from_speech(int key) {
   uint64_t frames = audio_frames_rendered;
   output_quiet = (fl_driver && frames == last_frames) ? output_quiet + 1 : 0;
   last_frames = frames;
+  LOCK();  // with take_snapshot
+  output_stalled_s = output_quiet;
+  UNLOCK();
   if (watchdog_due(output_quiet)) {
     printf("audio output: silent for %ds; reopening %s\n", output_quiet,
            wanted_output);
     [self reopenOutput];
     last_frames = audio_frames_rendered;
+    LOCK();
+    output_reopens++;
+    UNLOCK();
   }
 
   static uint64_t last_talkbox;
