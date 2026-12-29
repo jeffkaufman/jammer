@@ -38,6 +38,17 @@ if [ -z "$DEVELOPER_ID" ]; then
 fi
 echo "signing as $DEVELOPER_ID"
 
+# Nothing of Yamaha's goes out: its sounds may be copied for personal use
+# only, so the P-85 soundfonts stay in samples/ and the app finds them there.
+# `make app` only copies FluidR3; this is in case that ever changes.
+extra=$(find "$APP" -iname '*.sf2' ! -name FluidR3_GM.sf2)
+if [ -n "$extra" ] || find "$APP" -ipath '*samples*' | grep -q .; then
+    echo "$APP has soundfonts or samples that mustn't be handed out:"
+    echo "$extra"
+    find "$APP" -ipath '*samples*'
+    exit 1
+fi
+
 # The oldest macOS it'll run on is the newest any of its binaries was built
 # for -- homebrew's libraries are built for the Mac that installed them --
 # so say so, rather than let an older Mac try and fail.
