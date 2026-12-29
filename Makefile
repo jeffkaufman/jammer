@@ -22,7 +22,11 @@ SOUNDFONT := FluidR3_GM.sf2
 # the pool is.
 SOUNDFONT_POOL := http://deb.debian.org/debian/pool/main/f/fluid-soundfont/
 
-MAC_SRCS := jammer-mac.m macapi.h keylayout.h keypad.h fkeys.h render.h \
+# macapi.h and the files it's made of.
+MACAPI := macapi.h sweeps.h breathperc.h feet.h builds.h svf.h vsllink.h \
+          common.h
+
+MAC_SRCS := jammer-mac.m $(MACAPI) keylayout.h keypad.h fkeys.h render.h \
             jammermidilib.h voices.h common.h whistle.h whistleinput.h talkbox.h talkboxmatch.h vsllink.h \
             breathmic.h voicefx.h mandolin.h \
             speech.h speechwords.h speechgate.h speechtiming.h speechland.h numrec.h numtrain.h numheard.h \
@@ -93,7 +97,7 @@ clean-mac:
 	  breathmic-eval voicefx-levels mandolin-levels
 
 # Hear the soundfont's drum sounds one at a time; see the top of audition.c.
-audition: audition.c macapi.h common.h
+audition: audition.c $(MACAPI) common.h
 	@test -n "$(FLUIDSYNTH)" || \
 	  { echo "fluidsynth not found; run: brew install fluid-synth"; exit 1; }
 	clang audition.c -o audition \
@@ -140,7 +144,7 @@ liveval: liveval.c numrec.h speechtiming.h
 
 # Hear pads as the drone bass and drone chord would play them; see the top
 # of pads.c.
-pads: pads.c macapi.h jammermidilib.h voices.h common.h loudness.h
+pads: pads.c $(MACAPI) jammermidilib.h voices.h common.h loudness.h
 	@test -n "$(FLUIDSYNTH)" || \
 	  { echo "fluidsynth not found; run: brew install fluid-synth"; exit 1; }
 	clang pads.c -o pads \
@@ -149,7 +153,7 @@ pads: pads.c macapi.h jammermidilib.h voices.h common.h loudness.h
 	  -std=gnu11 -Wall -O2
 
 # Are the kits at the same perceived volume?  See the top of kitlevels.c.
-kitlevels: kitlevels.c loudness.h jammermidilib.h voices.h common.h macapi.h
+kitlevels: kitlevels.c loudness.h jammermidilib.h voices.h common.h $(MACAPI)
 	@test -n "$(FLUIDSYNTH)" || \
 	  { echo "fluidsynth not found; run: brew install fluid-synth"; exit 1; }
 	clang kitlevels.c -o kitlevels \
@@ -158,7 +162,7 @@ kitlevels: kitlevels.c loudness.h jammermidilib.h voices.h common.h macapi.h
 
 # Do the whistle's breath voices breathe for blowing and whistling, and not
 # for the spoken chord numbers?  See the top of breathmic-eval.c.
-breathmic-eval: breathmic-eval.c breathmic.h common.h $(WHISTLE_OBJS)
+breathmic-eval: breathmic-eval.c breathmic.h svf.h common.h $(WHISTLE_OBJS)
 	clang breathmic-eval.c $(WHISTLE_OBJS) -o breathmic-eval \
 	  -I$(WHISTLE_DIR) -std=gnu11 -Wall -O2
 
@@ -185,7 +189,7 @@ mandolin-levels: mandolin-levels.c mandolin.h loudness.h $(MAC_SRCS) \
 # Is the whistle at the same perceived volume as the endpoints it plays
 # beside?  See the top of whistlelevels.c.
 whistlelevels: whistlelevels.c loudness.h jammermidilib.h voices.h common.h \
-               macapi.h $(WHISTLE_OBJS)
+               $(MACAPI) $(WHISTLE_OBJS)
 	@test -n "$(FLUIDSYNTH)" || \
 	  { echo "fluidsynth not found; run: brew install fluid-synth"; exit 1; }
 	clang whistlelevels.c $(WHISTLE_OBJS) -o whistlelevels \

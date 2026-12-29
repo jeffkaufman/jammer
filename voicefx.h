@@ -67,22 +67,6 @@ typedef struct {
   double grain[2];  // and their lengths, in samples
 } VfxShifter;
 
-// A resonant lowpass, state-variable, its cutoff set sample by sample.
-typedef struct {
-  double ic1, ic2;
-} VfxSvf;
-
-static double vfx_lowpass(VfxSvf* f, double in, double hz, double q,
-                          double rate) {
-  double g = tan(M_PI * fmin(hz, 0.45 * rate) / rate), k = 1 / q;
-  double a1 = 1 / (1 + g * (g + k)), a2 = g * a1;
-  double v1 = a1 * f->ic1 + a2 * (in - f->ic2);
-  double v2 = f->ic2 + g * v1;
-  f->ic1 = 2 * v1 - f->ic1;
-  f->ic2 = 2 * v2 - f->ic2;
-  return v2;
-}
-
 // A band-limited saw, -1 to 1, at `hz`: nothing at all until there's a
 // pitch, since at 0Hz it would divide by its step.
 static double vfx_saw_wave(double* phase, double hz, double rate) {
@@ -116,11 +100,11 @@ static struct {
 
   // Saw Bass
   double saw_phase[2];
-  VfxSvf saw_filter;
+  Svf saw_filter;
 
   // Wah
   double wah_phase, wah_bright, wah_high;
-  VfxSvf wah_filter;
+  Svf wah_filter;
 } vfx;
 
 static void vfx_prepare(double rate) {
@@ -314,7 +298,7 @@ static float vfx_saw(float x) {
   // strong one.
   double open = fmin(1, vfx.sub_level / 0.25);
   double cutoff = 120 * pow(2500 / 120.0, open);
-  double y = vfx_lowpass(&vfx.saw_filter, saw, cutoff, VFX_SAW_Q, vfx.rate);
+  double y = svf_lowpass_at(&vfx.saw_filter, saw, cutoff, VFX_SAW_Q, vfx.rate);
   return (float)(1.57 * vfx.sub_level * y * 2);
 }
 
@@ -328,7 +312,7 @@ static float vfx_wah(float x) {
                     (1 - exp(-1 / (vfx.rate * 0.020)));
   double saw = vfx_saw_wave(&vfx.wah_phase, vfx.sub_hz, vfx.rate);
   double cutoff = 150 * pow(3000 / 150.0, vfx.wah_bright);
-  double y = vfx_lowpass(&vfx.wah_filter, saw, cutoff, 5, vfx.rate);
+  double y = svf_lowpass_at(&vfx.wah_filter, saw, cutoff, 5, vfx.rate);
   return (float)(1.57 * vfx.sub_level * y * 2);
 }
 

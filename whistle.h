@@ -862,7 +862,7 @@ static double room_gate_run(RoomGate* g, float in) {
 
 typedef struct {
   double rate;
-  Bandpass analysis[VOCODER_BANDS], synthesis[VOCODER_BANDS];
+  Svf analysis[VOCODER_BANDS], synthesis[VOCODER_BANDS];
   double env[VOCODER_BANDS];
   double noise_mix[VOCODER_BANDS];
   double attack, release;
@@ -883,8 +883,8 @@ static void vocoder_prepare(Vocoder* v, double sample_rate) {
     double hz = VOCODER_LOW_HZ *
       pow((double)VOCODER_HIGH_HZ / VOCODER_LOW_HZ,
           (double)b / (VOCODER_BANDS - 1));
-    bandpass_set(&v->analysis[b], hz, VOCODER_Q, sample_rate);
-    bandpass_set(&v->synthesis[b], hz, VOCODER_Q, sample_rate);
+    svf_set(&v->analysis[b], hz, VOCODER_Q, sample_rate);
+    svf_set(&v->synthesis[b], hz, VOCODER_Q, sample_rate);
     v->noise_mix[b] = hz < VOCODER_NOISE_FROM_HZ ? 0.05 : 0.6;
   }
   v->attack = 1 - exp(-1 / (sample_rate * 0.002));
@@ -916,10 +916,10 @@ static float vocoder_process(Vocoder* v, float in, const double* carrier_hz,
 
   double out = 0;
   for (int b = 0; b < VOCODER_BANDS; b++) {
-    double a = fabs(bandpass_run(&v->analysis[b], in));
+    double a = fabs(svf_bandpass(&v->analysis[b], in));
     v->env[b] += (a - v->env[b]) * (a > v->env[b] ? v->attack : v->release);
     double m = v->noise_mix[b];
-    double c = bandpass_run(&v->synthesis[b],
+    double c = svf_bandpass(&v->synthesis[b],
                             (1 - m) * carrier + m * noise);
     out += c * v->env[b];
   }

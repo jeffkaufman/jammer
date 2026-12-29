@@ -573,7 +573,7 @@ static double leslie_run(Leslie* l, double x, double motor, double rate) {
 
 typedef struct {
   double phase[SYNTH_VOICES][2];
-  VfxSvf filter;
+  Svf filter;
   double level, attack, release;
 } SynthPedal;
 
@@ -604,7 +604,7 @@ static double synth_run(SynthPedal* p, double x, const double* hz,
   open = fmin(1, fmax(0, open));
   double cutoff = SYNTH_LOW_HZ * pow((double)SYNTH_HIGH_HZ / SYNTH_LOW_HZ,
                                      open);
-  double y = vfx_lowpass(&p->filter, saw, cutoff, SYNTH_Q, rate);
+  double y = svf_lowpass_at(&p->filter, saw, cutoff, SYNTH_Q, rate);
   // pi/2, from the rectified mandolin's mean up to its peak.
   return SYNTH_LEVEL * 1.57 * p->level * y;
 }
@@ -794,7 +794,7 @@ static double strings_run(ChordStrings* s, double x) {
 #define HTREM_LEVEL 1.2
 
 typedef struct {
-  VfxSvf a, b;
+  Svf a, b;
   double hz, glide;
 } HarmTrem;
 
@@ -815,7 +815,7 @@ static double htrem_split(int pc) {
 static double htrem_run(HarmTrem* h, double x, double split, double beats,
                         double depth, double rate) {
   h->hz += (split - h->hz) * h->glide;
-  double low = vfx_lowpass(&h->b, vfx_lowpass(&h->a, x, h->hz, 0.7, rate),
+  double low = svf_lowpass_at(&h->b, svf_lowpass_at(&h->a, x, h->hz, 0.7, rate),
                            h->hz, 0.7, rate);
   double high = x - low;
   double s = cos(2 * M_PI * beats), d = HTREM_DEPTH * depth;

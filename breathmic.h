@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include "common.h"
+#include "svf.h"
 
 #define BM_BANDS 6
 #define BM_LOW_HZ 250       // octaves up from here: 250, 500 ... 8000
@@ -55,11 +56,7 @@
 #define BM_NOISY_FULL 0.60
 
 typedef struct {
-  double ic1, ic2, g, k, a1, a2;
-} BmBand;
-
-typedef struct {
-  BmBand bands[BM_BANDS];
+  Svf bands[BM_BANDS];
   double band_power[BM_BANDS];  // each band's, followed
   double power;                 // and the whole input's
   double level_k, bands_k;
@@ -70,26 +67,10 @@ typedef struct {
   double attack, release;
 } BreathMic;
 
-static void bm_band_set(BmBand* f, double hz, double q, double rate) {
-  memset(f, 0, sizeof(*f));
-  f->g = tan(M_PI * fmin(hz, 0.45 * rate) / rate);
-  f->k = 1 / q;
-  f->a1 = 1 / (1 + f->g * (f->g + f->k));
-  f->a2 = f->g * f->a1;
-}
-
-static double bm_band_run(BmBand* f, double in) {
-  double v1 = f->a1 * f->ic1 + f->a2 * (in - f->ic2);
-  double v2 = f->ic2 + f->g * v1;
-  f->ic1 = 2 * v1 - f->ic1;
-  f->ic2 = 2 * v2 - f->ic2;
-  return f->k * v1;
-}
-
 static void bm_init(BreathMic* m, double rate) {
   memset(m, 0, sizeof(*m));
   for (int b = 0; b < BM_BANDS; b++) {
-    bm_band_set(&m->bands[b], BM_LOW_HZ * pow(2, b), M_SQRT2, rate);
+    svf_set(&m->bands[b], BM_LOW_HZ * pow(2, b), M_SQRT2, rate);
   }
   m->level_k = 1 - exp(-1 / (rate * BM_LEVEL_S));
   m->bands_k = 1 - exp(-1 / (rate * BM_BANDS_S));
@@ -137,7 +118,7 @@ static double bm_blow_noise(BreathMic* m, float in, double gate,
                             double full) {
   bm_hear_level(m, in);
   for (int b = 0; b < BM_BANDS; b++) {
-    double y = bm_band_run(&m->bands[b], in);
+    double y = svf_bandpass(&m->bands[b], in);
     m->band_power[b] += (y * y - m->band_power[b]) * m->bands_k;
   }
   if (++m->hop >= BM_HOP) {
