@@ -48,6 +48,7 @@
 #include "speechwords.h"
 #include "speechgate.h"
 #include "speechtiming.h"
+#include "speechland.h"
 #include "numrec.h"
 
 // ---------------------------------------------------------------------------
@@ -277,9 +278,6 @@ static void speech_apply_locked(const SwAction* action) {
 // ---------------------------------------------------------------------------
 
 #define SPEECH_DEFAULT_BPM 116
-#define SPEECH_MAX_WAITING 16
-// Two numbers whose onsets are this close are the same word, heard twice.
-#define SPEECH_SAME_WORD_S 0.4
 // How near Apple's timestamps for a word must come to an utterance to be it.
 #define SPEECH_WORD_SLACK_S 0.15
 // The longest an utterance can have been over and still be a word Apple has
@@ -288,18 +286,9 @@ static void speech_apply_locked(const SwAction* action) {
 // seconds earlier, and landed on whatever beat came next.
 #define SPEECH_WORD_MAX_AGE_S 2.0
 
-// A number waiting for its time.  Under the lock.
-typedef struct {
-  int number;
-  uint64_t onset_ns;
-  uint64_t due;       // when it lands
-  uint64_t earliest;  // or a pedal beat from here on makes it
-  bool fast;          // the fast recognizer's, else Apple's
-  bool borderline;    // its beat chosen by the changes before it
-  long beat;          // which pedal beat, as speech_pedal_beats counts
-} SpeechLanding;
-static SpeechLanding speech_waiting[SPEECH_MAX_WAITING];
-static int speech_n_waiting;
+// The numbers waiting for their time, and the words the fast recognizer has
+// taken (speechland.h).  Under the lock.
+static SlQueue speech_landings;
 // Where changes have landed since the pedals last started, for the next
 // (speech_landing_time): cleared whenever they stop.  Under the lock.
 static SpeechRecent speech_recent;
@@ -342,12 +331,8 @@ static long speech_ms_since_stop(void) {
   return (long)(((int64_t)now() - (int64_t)speech_last_loud_ns) / 1000000);
 }
 
-// Make the landing at `i`, and forget it.  Caller holds the lock.
-static void speech_land_apply_locked(int i, const char* how) {
-  SpeechLanding w = speech_waiting[i];
-  speech_n_waiting--;
-  memmove(&speech_waiting[i], &speech_waiting[i + 1],
-          sizeof(SpeechLanding) * (size_t)(speech_n_waiting - i));
+// Make a landing taken out of the line.  Caller holds the lock.
+static void speech_land_apply_locked(SlLanding w, const char* how) {
   uint64_t t = now();
   printf("timing: %d landed %s, %+ldms from its time, %ldms after the "
          "onset\n", w.number, how,
@@ -363,12 +348,9 @@ static void speech_land_apply_locked(int i, const char* how) {
 static void speech_before_beat(void) {
   speech_pedal_beats++;  // this one, before last_downbeat_ns says so
   uint64_t t = now();
-  for (int i = 0; i < speech_n_waiting;) {
-    if (t >= speech_waiting[i].earliest) {
-      speech_land_apply_locked(i, "on the beat");
-    } else {
-      i++;
-    }
+  SlLanding w;
+  while (sl_next_ready(&speech_landings, t, /*on_beat=*/true, &w)) {
+    speech_land_apply_locked(w, "on the beat");
   }
 }
 
@@ -377,12 +359,9 @@ static void speech_before_beat(void) {
 static void speech_land_due(void) {
   LOCK();
   uint64_t t = now();
-  for (int i = 0; i < speech_n_waiting;) {
-    if (t >= speech_waiting[i].due) {
-      speech_land_apply_locked(i, "on its timer");
-    } else {
-      i++;
-    }
+  SlLanding w;
+  while (sl_next_ready(&speech_landings, t, /*on_beat=*/false, &w)) {
+    speech_land_apply_locked(w, "on its timer");
   }
   UNLOCK();
 }
@@ -402,40 +381,27 @@ static bool speech_land(int number, uint64_t onset_ns, bool fast,
   UNLOCK();
   SpeechLandingTime when = speech_landing_time(onset_ns, beat, pedal_ns,
                                                pedal_beat, t, &recent);
-  bool is_new = true;
   LOCK();
-  for (int i = 0; i < speech_n_waiting; i++) {
-    SpeechLanding* w = &speech_waiting[i];
-    uint64_t gap = w->onset_ns > onset_ns ? w->onset_ns - onset_ns
-                                          : onset_ns - w->onset_ns;
-    if (gap >= SPEECH_SAME_WORD_S * NS_PER_SEC) continue;
-    is_new = false;
-    if (w->number == number || w->fast) {
-      UNLOCK();
-      printf("%s heard %d too; %s\n", heard_by, number,
-             w->number == number ? "already waiting"
-                                 : "the fast recognizer's word stands");
-      fflush(stdout);
-      return false;
-    }
-    // Apple's word, waiting, and the fast recognizer disagrees: its word,
-    // at the time already set.
-    w->number = number;
-    w->fast = true;
-    when.due = w->due;
-    when.earliest = w->earliest;
-    when.beat = w->beat;
-    when.borderline = w->borderline;
-    break;
+  if (sl_full(&speech_landings)) {
+    speech_land_apply_locked(sl_take(&speech_landings, 0), "to make room");
   }
-  if (is_new) {
-    if (speech_n_waiting == SPEECH_MAX_WAITING) {
-      speech_land_apply_locked(0, "to make room");
-    }
-    speech_waiting[speech_n_waiting++] =
-      (SpeechLanding){number, onset_ns, when.due, when.earliest, fast,
-                      when.borderline, when.beat};
+  SlLanding w = {number, onset_ns, when.due, when.earliest, fast,
+                 when.borderline, when.beat};
+  SlAdded added = sl_add(&speech_landings, &w);
+  if (added == SL_ALREADY || added == SL_FAST_STANDS) {
+    UNLOCK();
+    printf("%s heard %d too; %s\n", heard_by, number,
+           added == SL_ALREADY ? "already waiting"
+                               : "the fast recognizer's word stands");
+    fflush(stdout);
+    return false;
   }
+  // Disagreeing with Apple's word, waiting: at the time already set.
+  when.due = w.due;
+  when.earliest = w.earliest;
+  when.beat = w.beat;
+  when.borderline = w.borderline;
+  bool is_new = added == SL_NEW;
   nashville_leads(number, when.due);
   snprintf(speech_last_action, sizeof(speech_last_action), "%d …", number);
   UNLOCK();
@@ -467,14 +433,12 @@ static bool speech_land(int number, uint64_t onset_ns, bool fast,
 // the same microphone as Apple's recognizer, before the gate -- it has its
 // own, set from the same menu -- and only while number recognition (F3) is
 // on.  What it hears lands as above, from the onset its detector found.
-// Apple's recognizer hears the same word a while later: a number from it
-// within SPEECH_FAST_CLAIM_S of one the fast path took is that word again,
-// and is dropped.  A number the fast path wasn't sure of it leaves to Apple,
+// Apple's recognizer hears the same word a while later: a number from it in
+// an utterance the fast path took its word from is that word again, and is
+// dropped (speechland.h).  A number the fast path wasn't sure of it leaves to Apple,
 // whose word lands from the same onset -- the utterances the detector found
 // are kept for that (speech_utterances), whether or not it took them.
 // ---------------------------------------------------------------------------
-
-#define SPEECH_FAST_CLAIM_S 3
 
 // numheard.h, which keeps the audio when the two recognizers disagree.
 static void nh_fast_judged(const NrStream* s, long long onset, long long end,
@@ -492,8 +456,6 @@ static NrStream* speech_fast_stream;
 static long long speech_fast_offset;
 static long long speech_fast_pushed;
 static char speech_fast_state[64] = "fast: learning";
-static int speech_fast_unclaimed;   // fast numbers Apple hasn't reported yet
-static uint64_t speech_fast_at;
 
 // The last few utterances the detector found, on the microphone's timeline,
 // for putting Apple's words on their onsets.  Speech queue.
@@ -520,7 +482,8 @@ static void speech_note_utterance(long long onset, long long end) {
 // timestamps for the word when it gives them; else by when it arrived, as
 // the latest utterance.  The one still going counts too, since Apple can be
 // quicker than the detector's end of it.  Either way, never one that ended
-// more than SPEECH_WORD_MAX_AGE_S ago.
+// more than SPEECH_WORD_MAX_AGE_S ago, or that's still going and began before
+// then.
 static long long speech_onset_for_word(int index) {
   long long from = speech_word_from[index], to = speech_word_to[index];
   double rate = speech_format.sampleRate;
@@ -536,34 +499,43 @@ static long long speech_onset_for_word(int index) {
     bool fits = to < 0 || (from <= u->end + slack && to >= u->onset - slack);
     if (fits && u->end >= oldest_end && u->onset > best) best = u->onset;
   }
+  // The one still going, unless it has been going too long to be where a
+  // word just written began -- whistling, or singing, with a number said
+  // somewhere in it.  Then the word began where Apple says it did, if it
+  // says.
   const NrStream* s = speech_fast_stream;
   if (s->active) {
     long long onset = s->onset * s->f.hop + speech_fast_offset;
-    if ((to < 0 || to >= onset - slack) && onset > best) best = onset;
+    if (onset < oldest_end) onset = to >= 0 ? from : -1;
+    if (onset >= 0 && (to < 0 || to >= onset - slack) && onset > best) {
+      best = onset;
+    }
   }
   return best;
-}
-
-// A number from Apple's recognizer that the fast path already took.  Before
-// F3 is asked, so a number the fast path took just before F3 went off still
-// isn't done twice.
-static bool speech_fast_claims(const SwAction* action) {
-  if (action->kind != SW_NUMBER || speech_fast_unclaimed == 0) return false;
-  if (now() - speech_fast_at > SPEECH_FAST_CLAIM_S * NS_PER_SEC) {
-    speech_fast_unclaimed = 0;
-    return false;
-  }
-  speech_fast_unclaimed--;
-  printf("apple heard %d too; the fast path already took it\n",
-         action->value);
-  fflush(stdout);
-  return true;
 }
 
 // Heard: a number lands from its onset; anything else is done now.  `word`
 // is which word of Apple's transcript it was, for its onset.
 static void speech_queue_action(const SwAction* action, int word) {
-  if (speech_fast_claims(action)) return;
+  // A number the fast path already took is that word again.  Before F3 is
+  // asked, so one it took just before F3 went off still isn't done twice.
+  long long onset = -1;
+  if (action->kind == SW_NUMBER) {
+    onset = speech_onset_for_word(word);
+    uint64_t onset_ns = onset >= 0 ? speech_sample_ns(onset) : 0;
+    long long from = speech_word_from[word];
+    uint64_t word_ns = from >= 0 ? speech_sample_ns(from) : 0;
+    LOCK();
+    bool claimed = sl_fast_claims(&speech_landings, action->value, onset_ns,
+                                  onset >= 0, word_ns, now());
+    UNLOCK();
+    if (claimed) {
+      printf("apple heard %d too; the fast path already took that word\n",
+             action->value);
+      fflush(stdout);
+      return;
+    }
+  }
   // Numbers only with F3, everything else only with F8.
   LOCK();
   bool wanted = action->kind == SW_NUMBER ? speech_chooses_notes
@@ -578,7 +550,6 @@ static void speech_queue_action(const SwAction* action, int word) {
     fflush(stdout);
     return;
   }
-  long long onset = speech_onset_for_word(word);
   if (onset < 0) {
     printf("timing: apple heard %d, but nothing was found said; counting "
            "from now\n", action->value);
@@ -588,9 +559,10 @@ static void speech_queue_action(const SwAction* action, int word) {
 }
 
 // The fast recognizer took `number`, said from `onset_sample` on the
-// microphone's timeline; `said_ms` since the word began and `quiet_ms` since
-// it ended, for the log.  False if F3 has just gone off.
-static bool speech_fast_take(int number, long long onset_sample, int said_ms,
+// microphone's timeline, to `end_sample`; `said_ms` since the word began and
+// `quiet_ms` since it ended, for the log.  False if F3 has just gone off.
+static bool speech_fast_take(int number, long long onset_sample,
+                             long long end_sample, int said_ms,
                              int quiet_ms) {
   LOCK();
   bool numbers = speech_chooses_notes;
@@ -602,10 +574,14 @@ static bool speech_fast_take(int number, long long onset_sample, int said_ms,
   if (!numbers) return false;
   printf("fast: heard %d, %dms after the word began and %dms after it "
          "ended\n", number, said_ms, quiet_ms);
-  if (speech_land(number, speech_sample_ns(onset_sample), true, "fast heard")) {
-    speech_fast_unclaimed++;
-    speech_fast_at = now();
-  }
+  uint64_t onset_ns = speech_sample_ns(onset_sample);
+  // Taken, whether it's a new word or Apple's was already waiting: either
+  // way Apple may report it again.
+  LOCK();
+  sl_fast_took(&speech_landings, number, onset_ns,
+               speech_sample_ns(end_sample), now());
+  UNLOCK();
+  speech_land(number, onset_ns, true, "fast heard");
   return true;
 }
 
@@ -643,7 +619,8 @@ static bool speech_fast_utterance(void* ctx, NrStream* s, long long onset,
     // Frames are 10ms, and the one just finished is the quiet's last.
     int quiet_ms = quiet * 10 + SPEECH_TICK_MS;
     int said_ms = (int)(end - onset + 1) * 10 + quiet_ms;
-    if (speech_fast_take(r.label + 1, onset_sample, said_ms, quiet_ms)) {
+    if (speech_fast_take(r.label + 1, onset_sample, end_sample, said_ms,
+                         quiet_ms)) {
       nh_fast_judged(s, onset, end, r.label + 1, &r);
     }
     return true;
@@ -1021,26 +998,32 @@ static void speech_tick(void) {
                 whistle_available;
   bool numbers = speech_chooses_notes, commands = speech_commands_on;
   bool switched_on = numbers || commands;
-  if (!numbers) speech_n_waiting = 0;  // F3 off: nothing's to land
+  if (!numbers) speech_landings.n_waiting = 0;  // F3 off: nothing's to land
   UNLOCK();
 
   // Asked at launch, so the prompt doesn't interrupt the first time F3 or F8
   // is pressed mid-song.
+  static bool answered;
   if (!speech_asked) {
     speech_asked = true;
     [SFSpeechRecognizer requestAuthorization:^(
         SFSpeechRecognizerAuthorizationStatus status) {
       dispatch_async(speech_queue, ^{
+        answered = true;
         speech_authorized =
           status == SFSpeechRecognizerAuthorizationStatusAuthorized;
         printf("speech recognition %s\n",
                speech_authorized ? "authorized"
-                                 : "not authorized; numbers won't be heard");
+                 : "not authorized; only the fast recognizer's numbers "
+                   "will be heard");
       });
     }];
   }
+  // The microphone is all the fast recognizer needs, so numbers go on being
+  // heard without Apple's: not authorized, or its service gone mid-set.
+  // Commands need Apple's.
   bool on = wanted;
-  wanted = wanted && speech_authorized && speech_recognizer.isAvailable;
+  bool apple = on && speech_authorized && speech_recognizer.isAvailable;
 
   // Only what's worth knowing mid-song: what's keeping it from hearing you.
   // Which modes are on is on the NR and SR keys, and the details of the
@@ -1048,22 +1031,24 @@ static void speech_tick(void) {
   if (!on) {
     speech_set_state(switched_on ? "no microphone" : "");
   } else if (!speech_authorized) {
-    speech_set_state(speech_asked
-      ? "not authorized: System Settings > Privacy & Security > Speech "
-        "Recognition" : "asking permission");
+    speech_set_state(!answered ? "asking permission"
+      : numbers ? "numbers only: not authorized, System Settings > Privacy "
+                  "& Security > Speech Recognition"
+                : "not authorized: System Settings > Privacy & Security > "
+                  "Speech Recognition");
   } else if (!speech_recognizer.isAvailable) {
-    speech_set_state("recognizer unavailable");
+    speech_set_state(numbers ? "numbers only: Apple's recognizer unavailable"
+                             : "recognizer unavailable");
   } else if (speech_task && now() - speech_error_at > 5 * NS_PER_SEC) {
     speech_set_state(speech_dictionary ? "listening"
       : strncmp(speech_dictionary_state, "loading", 7) == 0
         ? "listening: loading" : "listening: no dict");
   }
 
-  atomic_store_explicit(&speech_listening, wanted ? 1 : 0,
-                        memory_order_relaxed);
-  if (!wanted) {
+  atomic_store_explicit(&speech_listening, on ? 1 : 0, memory_order_relaxed);
+  if (!apple) {
     if (speech_task) speech_end_task();
-    speech_drain();  // to nowhere
+    speech_drain();  // to the fast recognizer, with F3 on; else to nowhere
     return;
   }
 
@@ -1078,7 +1063,11 @@ static void speech_tick(void) {
       now() - speech_task_started > SPEECH_TASK_MAX_S * NS_PER_SEC) {
     speech_end_task();
   }
-  if (!speech_task) speech_start_task();
+  // Not straight after an error: a service that fails every task at once
+  // would otherwise be asked for a hundred a second.
+  if (!speech_task && now() - speech_error_at > NS_PER_SEC) {
+    speech_start_task();
+  }
   speech_drain();
 }
 

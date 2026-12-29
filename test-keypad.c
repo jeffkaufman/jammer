@@ -14,6 +14,7 @@
 #include "speechwords.h"
 #include "speechgate.h"
 #include "speechtiming.h"
+#include "speechland.h"
 #include "keylayout.h"
 #include "keypad.h"
 #include "numrec.h"
@@ -3123,6 +3124,92 @@ static void test_speech_gate() {
 // now; and without pedals, that many beats after the onset.  A borderline
 // call goes with where the changes before it fell, a whole number of chords
 // back.
+// speechland.h: which of the two recognizers' words are one word, and the
+// line the numbers wait in.
+static void test_speech_same_word() {
+  const uint64_t ms = 1000000ULL, s = 1000 * ms;
+  SlQueue q = {0};
+  // The fast recognizer takes "four", said from 10s to 10.3s, at 10.4s.
+  sl_fast_took(&q, 4, 10 * s, 10 * s + 300 * ms, 10 * s + 400 * ms);
+  // Apple reporting that word is the word again, whatever it made of it.
+  CHECK(sl_fast_claims(&q, 4, 10 * s, true, 10 * s + 20 * ms, 11 * s),
+        "Apple hearing the number the fast path took should be dropped");
+  CHECK(sl_fast_claims(&q, 5, 10 * s + 50 * ms, true, 0, 11 * s),
+        "Apple mishearing the word the fast path took should be dropped");
+  // Apple never reported the "four" -- it wrote "for" -- and now hears a
+  // "one" that the fast path left to it: a different word, and it's a chord
+  // change.  This is the call a count of unclaimed numbers used to lose.
+  CHECK(!sl_fast_claims(&q, 1, 11 * s, true, 11 * s, 11 * s + 600 * ms),
+        "a later number only Apple heard shouldn't be taken for the fast "
+        "path's earlier one");
+  // The same if the talking never stopped, so it's all one utterance: a
+  // number that began after the fast one's ended is a second word.
+  CHECK(!sl_fast_claims(&q, 1, 10 * s, true, 10 * s + 700 * ms, 11 * s),
+        "a second number in the same utterance is a second word");
+  // With nothing found said where Apple heard it, only the number can say.
+  CHECK(sl_fast_claims(&q, 4, 0, false, 0, 11 * s),
+        "the same number with no onset should be taken for the same word");
+  CHECK(!sl_fast_claims(&q, 1, 0, false, 0, 11 * s),
+        "another number with no onset should be a new word");
+  // And not for ever.
+  CHECK(!sl_fast_claims(&q, 4, 10 * s, true, 0, 10 * s + 400 * ms +
+                        SL_TAKEN_NS + ms),
+        "a word taken long ago isn't one Apple is still reporting");
+  // More taken than it remembers: the oldest are forgotten, not the newest.
+  for (int i = 0; i < SL_MAX_TAKEN + 3; i++) {
+    sl_fast_took(&q, 2, (20 + i) * s, (20 + i) * s + 200 * ms, (20 + i) * s);
+  }
+  uint64_t last = (20 + SL_MAX_TAKEN + 2) * s;
+  CHECK(sl_fast_claims(&q, 2, last, true, 0, last + 500 * ms),
+        "the latest word taken should be remembered");
+
+  // The line.  Apple's word waits; the same word from Apple again is one
+  // landing; the fast recognizer disagreeing takes its place and its time.
+  q = (SlQueue){0};
+  SlLanding w = {.number = 4, .onset_ns = 30 * s, .due = 31 * s,
+                 .earliest = 31 * s - 100 * ms, .fast = false, .beat = 7};
+  CHECK(sl_add(&q, &w) == SL_NEW && q.n_waiting == 1, "a new word waits");
+  SlLanding again = w;
+  again.onset_ns += 100 * ms;
+  CHECK(sl_add(&q, &again) == SL_ALREADY && q.n_waiting == 1,
+        "the same number from nearly the same onset is the same word");
+  SlLanding fast = {.number = 5, .onset_ns = 30 * s + 30 * ms,
+                    .due = 31 * s + 500 * ms, .fast = true, .beat = 8};
+  CHECK(sl_add(&q, &fast) == SL_REPLACED && q.n_waiting == 1 &&
+        q.waiting[0].number == 5 && q.waiting[0].fast &&
+        q.waiting[0].due == 31 * s && fast.due == 31 * s && fast.beat == 7,
+        "the fast recognizer's word should replace Apple's, at Apple's time");
+  SlLanding apple = {.number = 6, .onset_ns = 30 * s, .due = 32 * s};
+  CHECK(sl_add(&q, &apple) == SL_FAST_STANDS && q.waiting[0].number == 5,
+        "the fast recognizer's word should stand against Apple's");
+  SlLanding next = {.number = 1, .onset_ns = 31 * s, .due = 32 * s,
+                    .earliest = 32 * s - 100 * ms};
+  CHECK(sl_add(&q, &next) == SL_NEW && q.n_waiting == 2,
+        "a word from a later onset is a new one");
+
+  // Landing: on a pedal beat from `earliest`, and at `due` without one.
+  SlLanding out;
+  CHECK(!sl_next_ready(&q, 31 * s - 200 * ms, true, &out),
+        "a beat too early to reach the landing shouldn't make it");
+  CHECK(!sl_next_ready(&q, 31 * s - 50 * ms, false, &out),
+        "a landing shouldn't be made before its time without a beat");
+  CHECK(sl_next_ready(&q, 31 * s - 50 * ms, true, &out) && out.number == 5 &&
+        q.n_waiting == 1, "a beat within reach should make the landing");
+  CHECK(!sl_next_ready(&q, 31 * s - 50 * ms, true, &out),
+        "and only that one");
+  CHECK(sl_next_ready(&q, 32 * s, false, &out) && out.number == 1 &&
+        q.n_waiting == 0, "a landing's own time should make it");
+  for (int i = 0; i < SL_MAX_WAITING; i++) {
+    CHECK(!sl_full(&q), "the line shouldn't fill early");
+    SlLanding x = {.number = 1 + i % 7, .onset_ns = (40 + i) * s};
+    sl_add(&q, &x);
+  }
+  CHECK(sl_full(&q), "the line should know when it's full");
+  CHECK(sl_take(&q, 0).onset_ns == 40 * s && q.n_waiting == SL_MAX_WAITING - 1
+        && q.waiting[0].onset_ns == 41 * s,
+        "taking the first should leave the rest in order");
+}
+
 static void test_speech_landing() {
   const uint64_t ms = 1000000ULL, beat = 500 * ms, onset = 10 * NS_PER_SEC;
   const uint64_t after = (uint64_t)(SPEECH_BEATS_AFTER_ONSET * beat);
@@ -5424,6 +5511,7 @@ int main() {
   test_spoken_presses();
   test_nashville_chords();
   test_speech_landing();
+  test_speech_same_word();
   test_speech_dictionary();
   test_speech_gate();
   test_numrec_unusual();

@@ -25,7 +25,7 @@ SOUNDFONT_POOL := http://deb.debian.org/debian/pool/main/f/fluid-soundfont/
 MAC_SRCS := jammer-mac.m macapi.h keylayout.h keypad.h fkeys.h render.h \
             jammermidilib.h voices.h common.h whistle.h whistleinput.h talkbox.h talkboxmatch.h vsllink.h \
             breathmic.h voicefx.h mandolin.h \
-            speech.h speechwords.h speechgate.h speechtiming.h numrec.h numtrain.h numheard.h \
+            speech.h speechwords.h speechgate.h speechtiming.h speechland.h numrec.h numtrain.h numheard.h \
             Info.plist
 
 # The speech recognizer's dictionary; how it's built is below.  Named here,
