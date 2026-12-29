@@ -127,7 +127,9 @@ static long long nl_bytes = -1;  // the archive's
 
 // nh_queue.  Counts the clips named `prefix` in `dir` the first time, and
 // again whenever they're over `max`, when the oldest go -- a .wav and its
-// .tsv together -- until they aren't.
+// .tsv together -- until they're a tenth under it: stopping at `max` would
+// have the very next clip put them over again, and every clip after it,
+// each one listing the whole folder to remove one.
 static void nh_prune_dir(NSURL* dir, NSString* prefix, long long max,
                          long long* bytes) {
   if (*bytes >= 0 && *bytes <= max) return;
@@ -154,7 +156,7 @@ static void nh_prune_dir(NSURL* dir, NSString* prefix, long long max,
   int removed = 0;
   for (NSString* stem in
        [clips.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
-    if (total <= max) break;
+    if (total <= max - max / 10) break;
     for (NSURL* file in clips[stem]) {
       [NSFileManager.defaultManager removeItemAtURL:file error:nil];
     }

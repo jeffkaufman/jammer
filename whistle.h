@@ -502,8 +502,12 @@ static void whistle_push_input(const float* samples, const float* second,
   }
   for (int i = 0; i < frames; i++) {
     unsigned at = (write + (unsigned)i) & (WHISTLE_RING_FRAMES - 1);
-    whistle_ring[at] = samples[i];
-    whistle_ring_2[at] = second ? second[i] : 0;
+    // Nothing that isn't a number: one NaN from a device -- a virtual or
+    // aggregate one, mostly -- sticks in every filter, gate and delay line
+    // it reaches, and they stay silent, or full on, until they're rebuilt.
+    float a = samples[i], b = second ? second[i] : 0;
+    whistle_ring[at] = isfinite(a) ? a : 0;
+    whistle_ring_2[at] = isfinite(b) ? b : 0;
   }
   atomic_store_explicit(&whistle_ring_write, write + (unsigned)frames,
                         memory_order_release);

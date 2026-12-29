@@ -2213,7 +2213,16 @@ static int jammer_audio_render(void* data, int len, int nfx, float** fx,
       talkbox_mix[i] = send_left * talkbox_bus[0][i] +
                        send_right * talkbox_bus[1][i];
     }
+    for (int i = 0; i < len; i++) {
+      if (!isfinite(talkbox_mix[i])) talkbox_mix[i] = 0;
+    }
     if (talkbox_out_hook) talkbox_out_hook(talkbox_mix, len);
+  }
+  // Whatever happened in here, nothing that isn't a number goes to a PA.
+  for (int ch = 0; ch < nout; ch++) {
+    for (int i = 0; i < len; i++) {
+      if (!isfinite(out[ch][i])) out[ch][i] = 0;
+    }
   }
   // Into VSL Mixer rather than out of the jacks, if that's where it goes.
   vsl_link_push(out, nout, len);

@@ -252,7 +252,8 @@ static void vfx_listen(float x) {
   if (vfx.filled < VFX_TUNE_LINE) vfx.filled++;
   vfx.dec_sum = 0;
   vfx.dec_n = 0;
-  if (++vfx.hop_n < (int)(VFX_TUNE_RATE * VFX_TUNE_HOP_S)) return;
+  // By the rate it's really decimated to: 11025 at 44.1kHz, not 12000.
+  if (++vfx.hop_n < (int)(vfx.rate / vfx.decimate * VFX_TUNE_HOP_S)) return;
   vfx.hop_n = 0;
   double hz = vfx_pitch();
   if (hz > 0) {
