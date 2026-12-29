@@ -290,13 +290,15 @@ typedef struct {
 } Call;
 
 #define MAX_CALLS 2048
+// The recording's sample rate, for turning the stream's frames into seconds.
+static double live_rate = 48000;
 static Call calls[MAX_CALLS];
 static int n_calls;
 
 // The first frame within anchor_db of the utterance's loudest, in seconds:
 // about where its first vowel starts, past an "f" or an "s".
 static double vowel_start(const NrStream* s, long long onset, long long end) {
-  double hop = s->f.hop / 48000.0;
+  double hop = s->f.hop / live_rate;
   if (anchor_db <= 0) return onset * hop;
   float peak = -200;
   for (long long i = onset; i <= end; i++) {
@@ -315,7 +317,7 @@ static bool on_utterance(void* ctx, NrStream* s, long long onset,
   float feat[NR_MAX_FRAMES + 2 * NR_PAD][NR_DIM];
   int n = nr_utterance(s, onset, end, feat);
   NrResult r = nr_classify(&model, feat, n, &s->p, -1, 0, 0);
-  double hop = s->f.hop / 48000.0;
+  double hop = s->f.hop / live_rate;
   if (r.label >= 0 && quiet >= model.wait[r.label]) {
     // A tick on top, as speech.h counts it: the audio's wait in the ring.
     calls[n_calls++] = (Call){onset * hop, (end + 1) * hop,
@@ -334,7 +336,7 @@ static bool on_utterance(void* ctx, NrStream* s, long long onset,
 static bool on_overlong(void* ctx, NrStream* s, long long onset,
                         long long end, bool clear, int quiet, bool final) {
   (void)ctx; (void)clear; (void)quiet; (void)final;
-  double hop = s->f.hop / 48000.0;
+  double hop = s->f.hop / live_rate;
   if (n_calls < MAX_CALLS) {
     calls[n_calls++] = (Call){onset * hop, (end + 1) * hop, onset * hop, -1,
                               0, true, {0}};
@@ -437,6 +439,7 @@ static void run(const char* arg, bool verbose, Score* total) {
   NrStream* s = calloc(1, sizeof(NrStream));
   NrParams sp = params;
   sp.hangover = NR_PAD;  // as speech.h listens
+  live_rate = rate;
   nr_stream_init(s, rate, sp, on_utterance, NULL);
   s->on_overlong = on_overlong;
   n_calls = 0;

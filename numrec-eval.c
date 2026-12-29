@@ -166,7 +166,9 @@ static void run(Session* s, int n, NrParams p, bool trigger_set,
   int learned[NR_N_LABELS] = {0};
   for (int i = 0; i < n; i++) {
     NrParams sp = p;
-    if (!trigger_set) sp.trigger_db = s[i].gate_db;
+    // A little below the gate it was recorded with, as jammer learns
+    // (speech_fast_learn_all).
+    if (!trigger_set) sp.trigger_db = s[i].gate_db - 6;
     sp.room_db = s[i].room_db;
     nr_learn_session(&model, s[i].x, s[i].n, s[i].rate, s[i].prompts,
                      s[i].n_prompts, s[i].reviews, s[i].n_reviews, false,
@@ -195,6 +197,7 @@ static void run(Session* s, int n, NrParams p, bool trigger_set,
     NrParams sp = p;
     if (!trigger_set) sp.trigger_db = s[i].gate_db;
     sp.room_db = s[i].room_db;
+    sp.hangover = NR_PAD;  // as speech.h listens; `hangover` sets the waits
     NrStream* st = malloc(sizeof(NrStream));
     nr_stream_init(st, s[i].rate, sp, test_fn, &t);
     t.hop = st->f.hop;
@@ -259,7 +262,9 @@ static void list_unusual(Session* s, int n, NrParams p, bool trigger_set) {
   NrModel model = {0};
   for (int i = 0; i < n; i++) {
     NrParams sp = p;
-    if (!trigger_set) sp.trigger_db = s[i].gate_db;
+    // A little below the gate it was recorded with, as jammer learns
+    // (speech_fast_learn_all).
+    if (!trigger_set) sp.trigger_db = s[i].gate_db - 6;
     sp.room_db = s[i].room_db;
     nr_learn_session(&model, s[i].x, s[i].n, s[i].rate, s[i].prompts,
                      s[i].n_prompts, s[i].reviews, s[i].n_reviews, false,
