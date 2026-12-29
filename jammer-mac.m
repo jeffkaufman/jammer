@@ -772,7 +772,7 @@ static CGFloat text_width(NSString* s, NSFont* font) {
     label = JAWHARP_VOICES[snapshot.jawharp_voice[i]].label;
     shortname = NULL;
   }
-  // The whistle's ten voices take over the voice keys while it is selected,
+  // The whistle's voices take over the voice keys while it is selected,
   // the same way the drum kits do.  They have no paper tab on the real
   // keyboard, so the name gets the whole key.
   int whistle_voice_index = -1;

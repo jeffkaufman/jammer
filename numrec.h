@@ -4,7 +4,7 @@
 // The fast number recognizer: hears "one" to "seven", in your voice, a
 // moment after the word ends, where Apple's recognizer can take the better
 // part of a second.  It knows nothing else, and speech.h still has Apple's
-// for everything else; see speech_fast_heard.
+// for everything else; see speech_fast_utterance.
 //
 // It works by comparison with recordings of you (numtrain.h makes them):
 //
@@ -45,7 +45,7 @@
 // It's the nearest recording that decides, and some recordings are of words
 // that aren't numbers ("fine", "set", "sing", "press"...), so a word that
 // sounds more like one of those than like any number is nothing.  And the
-// utterance must follow NR_PRE_QUIET of quiet, so the "two" of "press room
+// utterance must follow `pre_quiet` of quiet, so the "two" of "press room
 // two" can't count even if there's a gap before it.
 //
 // Plain C, so numrec-eval.c can run recordings through exactly this.  Not

@@ -20,7 +20,7 @@
 //                   little.
 //
 // Blow Noise answers at once: the level is followed continuously rather than
-// judged a window at a time, and nothing waits to be sure.  All three are a
+// judged a window at a time, and nothing waits to be sure.  Both are a
 // 0-1 level from a gate up to a full-blow knob -- the Blows' gate their own
 // knob, Whistle Breath's BM_RANGE_DB under full, since the pitch detector's
 // gate is what it starts from -- rising quickly and falling off like a

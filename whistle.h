@@ -164,7 +164,7 @@ static const char* whistle_voice_name(int index) {
   return WHISTLE_VOICES[index].preset;
 }
 
-// What engine_set_voice() takes for each of the ten, filled in by
+// What engine_set_voice() takes for each voice, filled in by
 // whistle_resolve_voices(), or one of jammer's own.  Voice 0 in the engine is the
 // raw input passed through, so presets start at 1.
 static int whistle_engine_voice[N_WHISTLE_VOICES];
@@ -351,8 +351,8 @@ static _Atomic int whistle_pub_fx_gate_db = VFX_GATE_DEFAULT_DB;
 // The loudest the effects' input has been since the UI last looked, x10000,
 // for setting the gate against.
 static _Atomic int whistle_meter_fx_level;
-// WHISTLE_BREATH_WHISTLE, _BLOW or _VOLUME while one of them is on and
-// breathing, or 0.
+// WHISTLE_BREATH_WHISTLE or _BLOW while one of them is on and breathing,
+// or 0.
 static _Atomic int whistle_pub_breath;
 // The full-blow step for whichever breath voice is on.
 static _Atomic int whistle_pub_breath_level_full = 3;
@@ -447,9 +447,14 @@ static void whistle_publish(void) {
 // when they are the same interface, because the two streams are separate
 // clients with their own callbacks.
 //
-// This is only tolerable because of how the engine is built: the synth
-// free-runs and never reads the input, so a resynced sample perturbs the pitch
-// detector for one analysis window and never reaches the output directly.
+// For the whistle's voices this costs little, because of how the engine is
+// built: the synth free-runs and never reads the input, so a resynced sample
+// perturbs the pitch detector for one analysis window and never reaches the
+// output directly.  What plays the input itself does hear it -- the
+// mandolin, Pass Through, the talkbox's return, the vocal effects -- as a
+// click each time the backlog is pulled back.  That only happens with the
+// microphone and the output on different clocks; on one interface, or into
+// VSL Mixer, there's one clock and nothing to pull back.
 // ---------------------------------------------------------------------------
 
 #define WHISTLE_RING_FRAMES 16384u   // power of two, for the mask
@@ -766,7 +771,7 @@ static void whistle_engine_prepare(double sample_rate) {
 // ---------------------------------------------------------------------------
 // The vocoder
 //
-// The whistle's B voice: the microphone's spectrum, band by band, imposed on
+// The whistle's J layer: the microphone's spectrum, band by band, imposed on
 // the chord the drones are playing -- saws on the root, third (when the feet
 // or a voice have said which) and fifth -- with noise in the top bands for
 // the consonants.
@@ -1130,7 +1135,7 @@ static void whistle_mix(float** out, int nout, int len, double sample_rate) {
 // Setup
 // ---------------------------------------------------------------------------
 
-// Turn the ten preset names into the voice numbers engine_set_voice takes.
+// Turn the preset names into the voice numbers engine_set_voice takes.
 // A name that isn't in the soundfont-equivalent -- the presets table -- is
 // reported rather than silently mapped to something else, since a key that
 // plays the wrong instrument is worse than a key that says it's broken.

@@ -10,471 +10,16 @@ for Apple Silicon Macs on macOS 26 or later.
 
 It's a Mac app with a GUI: fluidsynth is linked in directly, MIDI comes in
 over CoreMIDI, and the Mac's own keyboard is the keypad.  All the musical
-logic is in `jammermidilib.h`.  See "Building" below to build and run it.
+logic is in `jammermidilib.h`.
 
-It looks for these MIDI devices:
+It looks for these MIDI devices, by name:
 
-* MIO USB-MIDI representing a Yamaha DTX 500 used as foot pedals
-* TE-Control breath controller
-* Piano as "USB MIDI Interface" or any other unknown interface
+* the foot pedals: a Yamaha DTX 500 used as a pedal brain, as `mio` or `DTX`
+* a TE-Control `Breath Controller`
+* the piano: `Piano`, `Roland` or `USB MIDI Interface`, or failing those,
+  any device it doesn't recognize
 
-## Using it
-
-The window draws the computer keyboard, lit up to show current state.  Each
-key carries its letter in the corner, the abbreviation from the paper tab on
-the physical keyboard in the middle, and what it actually does underneath:
-
-* **`2` and `3`** (green) are Bounce Bass and Skip Bass: two more foot
-  basses, on top of the one on `W`.  Same bass line, different rhythmic
-  treatment, so they can run together -- see below.
-* **`4`, `6` and `7`** (purple, like Pulse) are the breath sweeps: filters on
-  everything fluidsynth plays that follow the breath controller, and leave it
-  as it was when you aren't blowing.  `4`, Sweep Bass, takes more and more of
-  the bass out the harder you blow (a high-pass from 10Hz up to 1.2kHz), and
-  lets it back in as you stop.  `6`, Sweep Treble, does the same from the top
-  (a low-pass from 18kHz down to 300Hz).  `7`, Sweep Peak, sweeps a resonant
-  peak up from 250Hz to 5kHz, the riser sound, with the rest brought down a
-  little so it doesn't overload.  Any of them can be on together.  Not the
-  whistle, which isn't fluidsynth's.
-* **`` ` ``** (green) is the Breath Gate: a drone chord, like `O`, that sounds
-  only while you blow, so pulsing the breath chops it into a rhythm.  It
-  opens a little way into the breath and shuts a little below that, so a breath at
-  the edge doesn't chatter.  Each breath after the breath has come all the way
-  to rest strikes the chord afresh, so it opens on the pad's attack; pulsing
-  without coming to rest just chops the chord that's sounding.  It starts as
-  the Brushes alone, with no pad: switch it on and blow to stir them, and
-  a pad's key adds a pad under it.  With it selected the voice keys are a row each: the bottom row,
-  in orange, picks from seven of the drones' pads -- Synth Strings on `Z`,
-  Polysynth, Halo Pad and Sweep Pad on `X C V` as on every drone, then Synth
-  Voice, Synth Brass 1 and Rock Organ on `B N M` -- and the home row, in
-  blue, is its own voices, in place of a pad: percussion on `S D F` played by moving the breath rather than by how hard
-  it is, so holding it steady is silence, and the build-and-drop voices on
-  `G` and `H` (see [Builds and drops](#builds-and-drops)).  `J` and `K`,
-  DOWNBEAT and UPBEAT elsewhere but nothing to a drone, are shakers: the
-  Brushes on `J` and the Tamb Shake on `K`.  Blowing stirs the brushes round the head without letting up, the
-  jazz drummer's stirring the soup, faster and louder the harder you blow,
-  and nothing else: no slap or tap.  Blowing jiggles the tambourine in the hand,
-  on the beat's grid -- 32nds, or six a beat in jig time, at 116 BPM
-  without the pedals -- its jingles just touching each other at each turn of
-  the hand just past the gate, and clashing harder, more of them, and
-  rattling on between, until at 90% it's a rough, hard shake.
-  The brushes' stir and the tambourine are the Mac's own sound: the stir
-  noise through the head's swish and the bristles' hiss, steady for a steady
-  breath, and brighter and grittier the faster it goes; the tambourine a
-  dozen jingles each shaking on its own, thrown against its pair a moment
-  after the hand turns, its own moment, bouncing back, and rattling between,
-  each noise through two bands of its own around 5kHz and 11kHz, as the
-  soundfont's tambourine is.
-  Its own voices are layers:
-  each key switches one on or off, and any of them can play together, over
-  the pad or without one.  There's only ever one pad, since it's the one
-  voice that uses the Breath Gate's channel; its key again lets go of it,
-  leaving the layers on their own.
-  * **Guira** (S): a wire brush over a punched metal cylinder, each ridge a
-    "tsch".
-  * **Guiro** (D): every fortieth of the breath's range it moves is one
-    click, so slow is a ratchet and fast a zip.
-  * **Washboard** (F): the same over finer ridges, with a thimble on metal.
-
-  The percussion is its own sound, not fluidsynth's, so the sweeps and Kick
-  Duck leave it alone.  The pad goes through them like any other.
-* **`5`** (purple, like Pulse) is Kick Duck: each kick ducks everything else fluidsynth is
-  playing and brings it back up over the beat, for the pump of a sidechained
-  mix.  The kick, the foot basses (`W`, `2`, `3`) and the arp (`E`) stay out
-  of it, and so does the whistle, which isn't fluidsynth's.  It's set off by
-  the kick pedal, whether or not the drum is on here -- so it works with the
-  pedals playing a drum synth of their own -- and by the drum's kick when it
-  sounds on another pedal's beat.  Skip a kick and that pump is skipped too.
-  On the audio, not CC11, so it doesn't fight the fades, the breath or
-  Pulse.
-* **`8` and `9`** (green) are Pad Bass and Pad Chord: a second drone bass and
-  drone chord, over the first pair on `I` and `O`, for layering two pads.
-  They start on Warm Pad, where the first pair start on Rock Organ.
-* **QWERTY row** (green) turns endpoints on and off.  Hold shift to pick which
-  endpoint the modifier keys act on instead of toggling it; the selected one
-  gets a yellow outline whether or not it's switched on.
-* **Letter keys** (orange) pick the voice for the selected endpoint — or the
-  drum sound, when the drum endpoint is selected, or a pad, when a drone is.
-  See below.  The jaw harp (`Q`) has voices of its own, since it plays down
-  at C1-B1, struck again each beat with PULSE, where most of the usual ones
-  are slow to start or mud: Charang `A`, SynBass 1 `S`, Drive Guitar `F`,
-  Fuzz Guitar `G`, Synth Brass 1 `H`, Bassoon `X`, Tenor Sax `C`, Bari Sax
-  `V`, Saw Lead `B`, Bass Lead `N`, Fifths Lead `M`, with `D` and `Z` empty.
-  All but Charang and Bari Sax sit higher, as if OCT+ had been pressed --
-  once, and five times for Fifths Lead -- on top of any presses of your own,
-  and CHORD takes each up its own way: two octaves, as everywhere else, for
-  Charang and Bari Sax; one for SynBass 1, Drive and Fuzz Guitar, Tenor Sax
-  and Bass Lead; none for the rest.  The new ones are levelled to Bari
-  Sax, by perceived loudness where they play (`JAWHARP_VOICES` in
-  `jammermidilib.h`).
-* **`N` and `M`** are two voices captured from my Yamaha P-85, on any
-  endpoint (they replaced Bass Lead and Tubular Bells).  `N` is its E.Piano
-  2, a Rhodes-like voice, captured key by key for its bark.  The P-85 builds
-  it from four velocity layers, each its own recording -- 1-60 nearly a sine,
-  61-81 a little brighter, 82-112 the growl, 113-127 the full bark --
-  switching abruptly between them, with velocity otherwise only scaling the
-  level, by one curve on every key.  The bark is strongest from A2 to A#4;
-  below C2 the top two layers sound alike.  Each note is a recorded attack
-  and then a short loop under an exponential fade, 4.4dB/s up to E4 and
-  faster above (about 32dB/s at C8), the same in every layer.  The soundfont
-  does the same thing -- per key and layer, the first 0.4s of the capture and
-  one loop, with the SF2 volume envelope doing the fade -- and matches a
-  velocity sweep of C4 to within about 0.4dB per harmonic.  So turn on VEL
-  (`.`) for it, or every note plays at 75, in the second layer, and never
-  barks.  `M` is its Grand Piano 2 from B2 up: one recording per group of
-  keys, and for softer notes the same recording through a gentle lowpass that
-  opens with velocity (fully from ~113), with a velocity curve that differs by
-  key; the soundfont matches the P-85 within about 0.4dB in level and 1.3dB in
-  tone (1/3-octave bands).  Below B2 it's my Yamaha P-121's Piano variation 1,
-  which plays the same recordings as Grand Piano 2 from B2 to G6 but its own
-  in the bass, which I preferred 20 times out of 20 in a blind test.  It
-  joins at B2 with variation 1's own balance between bass and middle, on Grand
-  Piano 2's velocity curve (`gp2-hybrid-sf2.py`).  Both are at CC7 97
-  (`voices.h`): Grand Piano 2 levelled to Bari Sax by perceived loudness at
-  Overlay's velocity, and E.Piano 2 2dB under that, by ear, for its sharp
-  attacks; FluidR3's E.Piano on `C` is about 5dB louder than Bari Sax.  Both
-  are mono, for jammer's one-side-per-voice panning.  They're their own
-  soundfonts, bank 100 programs 0 and 1:
-  `samples/p85-epiano2/p85-epiano2.sf2` (20MB, built by
-  `p85-sf2.py` from 352 recordings, 570MB; needs numpy, scipy and soundfile)
-  and `samples/p85-gpiano2/p85-gpiano2.sf2` (125MB, built by
-  `gp2-hybrid-sf2.py` from Grand Piano 2's soundfont -- itself built by
-  `p85-gpiano2-sf2.py` from 176 recordings, 420MB; needs numpy and
-  soundfile -- and the P-121 variation 1 soundfont).  The P-85 stops at A0,
-  but both go down to E0, for keyboards that do: A0's sample stretched down
-  (`--low-key` sets the lowest).  MIDI to a P-85 ignores its panel buttons:
-  E.Piano 2 is bank LSB 122, program 4
-  (0-based), Grand Piano 2 LSB 112, program 0, and with nothing sent it plays
-  Grand Piano 1.  `samples/` is gitignored and never goes into Jammer.app:
-  Yamaha's manual allows copies of its sounds for personal use only.  Jammer
-  looks for them beside FluidR3, then in `~/code/jammer`, or at
-  `$JAMMER_P85_SOUNDFONT` and `$JAMMER_P85_GP2_SOUNDFONT`; without them `N`
-  plays FluidR3's E.Piano and `M` its Grand Piano.
-* **Modifier keys** (purple) are the per-endpoint flags: downbeat, upbeat,
-  chord, octave, and so on.  They light up for whichever endpoint is selected,
-  so switching endpoints switches what's lit.  On the drum kit, downbeat puts
-  the kit's kick on the kick pedal: every kick, including extra ones between
-  beats, which don't fit the tempo and so start no beat of their own.  And
-  upbeat, doubled and pre uniq put the kit's hat, or the Feet's toe, on the
-  upbeat, the preup and the predown.  Chord, which the drum has no use for,
-  is breath fill there: whether blowing fills out the kit; and `M` next to
-  it, which has no kit on it, is breath hard, in purple: whether blowing has
-  everything hit harder.  The drum starts on downbeat, upbeat, pre uniq,
-  breath fill, breath hard and vel: "kick . hat hat", the breath filling it
-  out and hitting it harder, and each pedal as hard as it's hit.  And on
-  the right, the drum's side of the main output, with TB off -- its kits,
-  the Feet and the Grid Hat all go where the drum does.  Hit the hat pedal (4) any time
-  after the kick, and the rest of that beat's in-between steps -- the hats,
-  or the Feet's taps, whether the keys put them in or the breath fills them
-  -- are left to it, until the next kick: the kick alone gets "kick . hat
-  hat", and the hat pedal can take over from it and hand it back a beat at
-  a time.  The rim and ride pedals leave them be.  A hat pedal within 80ms
-  after the pattern's own hat or tap is taken for that one, a little late:
-  it takes over the rest of the beat, but plays nothing more.
-* **The drum's kits**: with the drum selected, `A` is Rim, `S` the Feet,
-  `D` the Stompy Feet, `F` the Bare Feet, `G` the Hand Drums, and `Z X C V` 808 A, 808 B, Room
-  2 and Room 6, and `H` switches the Grid Hat on and off over whichever of
-  them is on.  The
-  lit kit's key again switches the kit off altogether, leaving the pedals
-  and the pattern silent and the Grid Hat, if it's on, on its own.  The
-  Feet are the kit it starts on.  Switch the drum on with `tab` for them.  Every kit plays
-  the same way: each drum pedal is a sound of its
-  own whenever it's hit, beat or no beat, and while the pedals keep a beat
-  the modifier keys set the pattern -- which the breath fills out.  Blowing
-  fills in the steps the keys leave out, of the preup, upbeat and predown,
-  from about 15% of the breath to as loud as the rest by half, so from the
-  start "kick . hat hat" fills in to "kick hat hat hat" -- with breath fill
-  (`,`) on, as it starts; and has everything hit harder the harder you blow,
-  as hard as it goes by 90% -- with breath hard (`M`) on, as it starts.
-  Either can be off without the other.  On
-  fluidsynth's kits, Rim, the 808s and the Rooms, the pedals are the kit's
-  kick on 2 (with downbeat), its side stick on 1, its closed hat on 4 and
-  its ride on 3, each levelled against the Standard set by `kitlevels` as
-  the rest of the kit is, at 90, or as hard as they're hit with vel; and
-  blowing all the way plays everything a third again as hard, and on the
-  Mac turns the kit up by as much as 6dB besides, since a kick's velocity
-  is already near the top.
-  **Grid Hat**, in blue, since it isn't a kit like the others but a layer,
-  over whichever kit is on, or over a drum synth the pedals play: the kit's own hat on the beat's 16ths, or three a beat in
-  jig time, at 116 BPM without the pedals -- with the pedals going, just
-  where the foot bass plays, its upbeat a subbeat early and in jig time its
-  lilt -- every other one a little softer, from barely there just past the
-  gate to as hard as it goes at about 80% of the breath; and blowing on past
-  about a third, more hats fade in halfway between, up to the softer ones'
-  level at about 95%, until blowing hard it's 32nds, or six a beat in jig
-  time.  Only the hat, whatever the kit under it: the pedals and the
-  modifier keys leave it be.  It's the kit's hat, from the kit's own
-  percussion set, so it blends with it -- over the Feet and the Stompy
-  Feet, their hat, the toe's tap the hihat pedal plays, and over the Bare
-  Feet and the Hand Drums theirs; with no kit, the
-  Standard set's closed hat -- on a channel of its own that's panned with
-  the drum.  **Feet**: French
-  Canadian foot percussion, leather shoes on a well-sprung wooden floor. Each
-  drum pedal is a step of its own whenever it's hit, beat or no beat: the kick
-  (2) a thump (with downbeat), the hihat (4) a tap, the snare (1) a lower tap, half
-  of it the Bare Feet's slap, and the ride (3) a lower one still.  As hard as the pedal's hit: a firm hit, velocity
-  100, as loud as the grid's steps, a softer one quieter, and one harder
-  louder and landing harder too, towards a stomp.  The grid's taps follow the
-  kick the same way, going by the last four kicks' velocity on average. And
-  while the pedals keep a beat, the grid fills in: from the start, without a
-  breath, a gentle "thump . tap tap", the pedal's step on the beat, and toe
-  taps on the foot bass's upbeat and predown, leaning as the Grid Hat does
-  (in jig time "thump . tap"), and only within the beat the last kick
-  started, so the last kick's taps are the last.  Blowing fills in the gap,
-  the preup, and has every step hit harder, louder and deeper, until by 90%
-  they're stomps.  The Mac's own sound,
-  modelled on recordings of real feet: a wooden floor doesn't ring at a pitch,
-  and a step is a few hits a few milliseconds apart, each a burst of noise in
-  three broad bands -- the leather's click, the boards' body, and the floor's
-  low answer swelling just after -- with a quiet room tail.  The thump is the
-  heel landing and the ball of the foot slapping down 16ms later; the upbeat's
-  tap one sharp, bright click; the predown's, and the fill, duller, a few
-  small hits with hardly any click.  Stomps come down flatter, the hits closer
-  together, and heavier in the low.  No two steps are quite alike, as a
-  player's aren't: each a little harder or softer, brighter or duller, longer
-  or shorter, and a step on the grid up to 5ms behind it; a pedal's comes when
-  it's hit.  Up high, clipped, shorter and vel are for fluidsynth's kits;
-  the Feet leave them be.  **Stompy Feet**: the Feet, taps and all, but the
-  kick's heel comes down on a stomp board -- a hardwood top on a hollow box
-  -- miked and EQ'd towards a bass drum: the box's short boom around 85Hz,
-  a low shelf up under 110Hz, its honk taken out around 450Hz and the
-  rumble under 45Hz cut.  6dB louder than the Feet's thump to the ear, and
-  deeper.  **Bare Feet**: barefoot on a wooden floor, fitted to recordings
-  of it, each sound played eight times: the kick (2, with downbeat) a heel,
-  and softly a light kick; the snare (1) the flat of the foot slapped down;
-  the ride (3) a lighter slap; and the hihat (4) a slap with more floor
-  and less brightness (the other way around from the other kits).  The
-  grid's hats and the Grid Hat are the lighter slap.  On the grid, the upbeat's the hihat's and the preup
-  and predown light kicks.  Each is a slap of skin -- a burst of noise over
-  in a millisecond or two, through five bands from 500Hz to 8kHz -- and
-  the floor's answer to the foot's push: noise as loud as the push and the
-  room after it, through broad bands from 40 to 250Hz, and the push itself,
-  a thud; they differ in how much of each and how quickly.  The floor has
-  no pitch, as the recordings don't.  Where the Feet go by how
-  loud and how near a stomp, the Bare Feet go by how hard the foot comes
-  down, all of it: the recordings were each sound played softly and
-  firmly, and the snare harder still, and a pedal's velocity picks where
-  between them -- 40 about the soft ones, 100 the firm ones, 127 past them
-  -- the sound following along from one take to the next in loudness,
-  brightness, sharpness and how many contacts the foot makes, and carrying
-  on the same way past the softest and hardest.  Blowing, with breath hard,
-  has them land harder again.  A firm kick and a firm snare are as loud as
-  the Feet's firm thump, and the hihat and ride as loud as each other, 4dB
-  under them; the hats no pedal plays, the grid's upbeat and the Grid Hat,
-  6dB under the hihat pedal's, and the grid's predown (pre uniq) 6dB
-  under too.  No two alike, as the recordings aren't.  **Hand Drums**:
-  what the Bare Feet first were, played the same way, but the floor rung at
-  its modes -- 62, 83, 125 and 153Hz, and 50Hz that a heel's weight pulls
-  the lowest down to -- the same few pitches every hit, which sounds more
-  like hand drums than feet.
-* **Function row and arrows** (teal) are whole-rig settings and the musical
-  mode.
-* **`1`** (pink) is the whistle bass, which is its own synthesis engine rather
-  than a fluidsynth channel -- see below.
-* **Left `option`** (pink, `M`) is the mandolin, on the audio device's second
-  input -- see [The mandolin](#the-mandolin).
-
-Click the key signature at the top left to play in another key.  You can click
-keyboard keys with the mouse too, shift-clicking to select.
-
-`F8` is speech recognition, `F3` number recognition -- see below -- and
-`delete` VOICE LEAD, for the drones.
-
-### Speech recognition
-
-There are two keys, which can be on in any combination: `F3`, number
-recognition, is for choosing the chord by calling numbers, and `F8`, speech
-recognition, is for spoken commands.  It's the same recognizers listening
-either way -- the keys only say which of what they hear gets acted on -- so
-with just `F8` on, a number said to the room does nothing.  Both listen on the
-whistle's microphone, which has to be set up, though the whistle bass doesn't
-have to be on.
-
-`F3` is Drum Some (`F5`) with your voice choosing the chord instead of pedals
-1, 3 and 4, which go back to only keeping time.  So it's one of the three ways
-of choosing the chord, with `F5` and `F9`: switching one on switches the
-others off.  `F8` stays as it was.
-
-Say a Nashville number, one to seven, and the chord goes to that degree of
-the major key on the root -- 1 I, 2 ii, 3 iii, 4 IV, 5 V, 6 vi, 7 vii° --
-whatever the arrow keys say.  Only the words and digits count, not "to" or
-"for", so talking to the room doesn't change chords.  It's Apple's on-device speech recognition (`speech.h`); the
-first time it starts, macOS asks permission.  So that a bare `jammer-mac`
-can ask, `Info.plist` is linked into it, which also means running it from a
-terminal now shares `Jammer.app`'s saved settings.
-
-With `F8` on, any button can be pressed by saying "press" and then its name:
-"press foot bass", "press drum some", "press octave up".  "select" instead of
-"press" is shift-click, for the buttons where that means something.  "change
-key to B" and "change mode to minor" do what the key picker and the arrow
-keys do; only the natural keys, with no sharps or flats.  Without the
-lead-in words a name does nothing, so talking to the room is safe.  These
-happen the moment they're heard; only numbers wait for the beat.  A lead-in
-followed by no name it knows -- a name misheard -- is dropped along with
-everything after it, so "press bass one" for a misheard "SynBass 1" can't
-turn into a change to the I.
-
-A button's name is what's written on it right now, so the voice keys answer to
-the drum kits, the drones' pads or the whistle's voices when those are showing
-("press warm pad" with a drone selected).  Labels that are abbreviations,
-symbols, or cut short to fit also answer to spelled-out names -- "volume up",
-"octave down", "clear endpoint", "electric piano", "speech recognition" (F8),
-"number recognition" (F3),
-"drum chooses notes" (F9), "frequency modulator", and "synth bass 1" or
-"bass 1" for SynBass 1, since the recognizer doesn't know "synbass" and
-drops it -- listed in
-`SPOKEN_ALIASES` in `keypad.h`.  Spaces and number words don't matter: "room
-two" is Room 2.
-
-No button's name is the start of another's, in any selection state, and a
-test holds that: a name that's the start of a longer one has to wait to see
-if it's going to grow, and saying the longer one with a pause in the middle
-would press the shorter.  Keys and modes don't wait either: the modes'
-names are all different from the start, and a key is always one word -- only
-the natural keys, no sharps or flats -- so "change key to E" is E at once
-rather than maybe the start of "ef".
-
-The recognizer is given a dictionary of every phrase it should expect, so
-that "press foot bass" beats "press foot base" and "arpeggiator" beats "or
-educator".  `speechphrases` prints the phrases from the jammer's own tables,
-so renaming a button renames it for the recognizer too; `speechmodel.swift`
-(Swift, since that's the only way Apple offers) turns them into training data,
-`speech-model.bin`, with pronunciations for the unusual words from
-`SW_PRONUNCIATIONS` in `speechwords.h`; and at startup it's compiled into a
-custom language model on the Mac that runs it, once per version of the
-data.  Since macOS 27.2 the speech service will only do that for a
-process in the App Sandbox, which jammer isn't, so the compiling is done by
-`speechcompile`, a small sandboxed helper beside the executable
-(`speechcompile.swift`): the training data goes into its container,
-`~/Library/Containers/com.jefftk.jammer.speechcompile`, and the compiled
-model is read back from there.  `make run-mac` and `make app` build both.  The same phrases go to the
-recognizer as hint words too.  On top of that, once "press" or "change key to"
-has been said, sound-alikes count -- "base" for "bass", "for" for 4 -- though
-never for a bare number.  The speech row shows the words it's hearing, and flags
-it while the dictionary is still loading or couldn't be loaded.
-
-Speaking is played, not just said.  Only what's loud enough to be said right
-into the microphone reaches the recognizer -- the gate, set from the Speech
-Recognition menu and shown as a white tick on the speech row's meter, which
-brightens while it's open.  It starts strict, at -20dBFS peak, so a caller
-across the room doesn't count.  And a number lands on the
-pedal beat nearest 1.7 beats after you *start* saying it, whichever
-recognizer heard it: a word started anywhere from 2.2 to 1.2 beats before a
-beat lands on it, however long the word took or the recognizer did.  So
-call "four" a beat and a half or so before the change.  Not one beat on,
-because a number and the moment it takes to be sure of it run about
-450-650ms, the better part of a beat at dance tempos.  The nearest beat
-rather than exactly so many beats on because nobody starts a word to the
-millisecond: landing exactly two beats after each put most changes between
-beats, a couple of hundred milliseconds off the band.
-
-Even so, calls spread over a whole beat, so one whose time falls near the
-halfway point between two beats could mean either -- and there the music
-decides.  Chords last a multiple of two beats (four or eight, mostly, and
-runs of two-beat ones), and a tune doesn't gain or lose beats, so jammer
-counts pedal beats and learns where in the bar changes have been falling
-from the calls that were clear, over the last 128 beats; a borderline call
-goes where they've been going.  The more calls have agreed, the more it
-trusts that: with none, every call goes by its time; after eight, all but
-the ones right on a beat follow the bar.  One or two changes out of step
-are taken as mistakes, three in a row as a beat dropped, and it starts
-over whenever the pedals stop.  Over five recordings that took the calls
-landing on the beat meant from 125 of 163 to 148; most of the rest were
-started less than a beat ahead, which nothing can land on time.  Keep the
-word short, though: a drawn-out "fooour" may not be heard in time, and if
-the beat's gone by it's the next one, never the moment it's heard.  Without
-the pedals it's 1.7 beats of 116 BPM after the onset.  On the beat itself:
-each pedal hit is a beat, and once the landing is within a quarter beat the
-next pedal makes the change inside the beat, just before its notes, since
-arriving a few milliseconds after it would only be heard on the next note;
-a pedal that hasn't come by the landing's time finds the change already
-made.  The speech row shows a change that's
-waiting with "…", and jammer's output logs the timing of each: when the word
-was heard and landed, against its onset.
-
-Numbers also have a faster way in than Apple's recognizer: `numrec.h`, which
-knows only one to seven, in your voice, and hears them 40-170ms after the
-word ends -- as soon as it can be sure the word is over, which for "six",
-with its "k", is longer than for "two".  What it hears lands as above, from
-the onset its detector found.  Apple's recognizer hearing the
-same number a moment later is ignored.  Anything it isn't sure of it leaves
-to Apple, whose word lands from the same onset: the detector's utterances
-are kept for that, taken or not.  It only takes a whole word that follows a
-moment of quiet, so "press room two" doesn't count.  Where a word starts
-and ends is where it rises out of the room's sound and falls back: with the
-band playing, the mandolin and drums reach the microphone too, so anything
-less than 20dB above the room's quietest, or 20dB below the word's
-loudest, is taken as the room.  A word too
-long to be a number (1.2 seconds) is left to Apple, still with its own
-onset; Apple's words are only ever set against something said in the last
-two seconds.
-
-It learns your voice from recordings: Speech Recognition > Record Number
-Samples... shows one word at a time in a big window for about four minutes
--- the numbers, then words it should learn to ignore, then talking, then
-quiet -- and saves the raw microphone and the prompts' timings to
-`~/Library/Application Support/com.jefftk.jammer/numbers/` (`numtrain.h`).
-Every recording there is learned at startup and after each new one; more
-sessions, and ones made with the band playing, make it better.  `make
-numrec-eval && ./numrec-eval` says how well it does on them.  Jammer's output
-says how many numbers it has learned.
-
-And `make liveval && ./liveval` says how well calling numbers works in a
-set: point it at VSL Mixer recordings made with jammer linked, and it plays
-each one's microphone (input 1) back through the fast recognizer and the
-landing rule, as jammer would have heard it, against that recording's own
-pedal beats, and says which beat each call lands on.  Tell it which beats
-you meant the changes for, counting pedal beats from 0 -- every eighth from
-beat 12, or a list -- and it scores each call on time, early or late:
-
-    ./liveval "~/Music/VSL Mixer/2026-11-07 20.04.13=8/12" \
-        "~/Music/VSL Mixer/2026-11-07 21.05.10=20,28,32,36"
-
-Without that, each is set against where it landed live.  It learns the
-model the way jammer does, and takes the detector's parameters
-(`noise_db=15`) and the landing rule's (`lead=1.75`, `conf=4`,
-`chord=4`, `bar=0`...) on the command line, so a change can be tried on every
-recording before it's tried on stage; `-v` lists every call.  Apple's
-recognizer isn't simulated, so a call the fast one left is just reported.
-The top of `liveval.c` has the rest.  The easiest recordings to score are
-ones where the changes come on a schedule -- every eight beats, say --
-with an instrument playing the chords on an input of its own.
-
-It also learns from playing.  Whenever Apple's recognizer and the fast one
-disagree about whether something you said was a number, the audio is kept,
-labeled with what Apple heard, in `numbers/heard/` (`numheard.h`), and
-learned from at every startup along with the recordings.  Apple is usually
-right but not always; each clip's `.tsv` says what both recognizers made of
-it.  The ones where the fast one took a number and Apple didn't agree aren't
-learned until you've said who was right -- so far it's been Apple that was
-wrong -- with Speech Recognition > Review Number Clips..., which plays each
-and asks what you said.  The kept clips are held to
-2GB, oldest going first.
-
-And everything said while it's listening is kept, for working on it later:
-every utterance the fast one judged, agreed on or not, goes to
-`numbers/live/` with a `.tsv` of what each recognizer made of it and where
-the detector put the word -- laid out like the kept clips, so `numrec-eval`
-can be pointed at it, but never learned from.  Held to 4GB.  Jammer's output
-is kept too, in `~/Library/Logs/Jammer/`, one file per launch with every
-line stamped with the time of day, to line up with these and with VSL Mixer
-recordings; held to 500MB.
-
-The review then goes on to anything especially unusual that nobody has
-listened to yet, from the recordings as well as the kept clips: a word that
-sounds clearly more like a different word than like any other recording of
-its own -- a "four" said to the "five" prompt, a cough learned as "three".
-Those are found while you go through the rest, and each plays on its own,
-with what it was learned as and what it sounds like.  What you say it was
-is learned from then on (for a word in a recording, as a `# review` line in
-that recording's `.tsv`); Delete stops it being learned at all.  Either way
-it isn't asked about again.  `./numrec-eval --unusual` lists them all.
-
-From `F3`, `F5` hands the choice back to the feet, and `F9` or `esc` end it;
-`esc` leaves `F8` alone, since commands aren't musical state.
-The words are `speechwords.h` and the chords `nashville_picks_chord`.
-
-### Building
+## Building
 
 ```
 $ brew install fluid-synth
@@ -482,96 +27,240 @@ $ make soundfont    # pulls FluidR3_GM.sf2 out of the Debian package (~148MB)
 $ make run-mac
 ```
 
-#### On a new computer: the P-85 voices
+It needs [whistle-synth](../whistle-synth) checked out beside it, for the
+whistle bass.  The P-85 voices, `Jammer.app`, the tests and the rest are under
+[Development](#development).
 
-`N` and `M` play captures of my Yamaha P-85's E.Piano 2 and Grand Piano 2
-(with my P-121's Piano variation 1 below B2), and none of it is in git:
-Yamaha allows copies of its sounds for personal use only, so `samples/` is
-gitignored and stays out of `Jammer.app`.  Without them `N` falls back to
-FluidR3's E.Piano and `M` to its Grand Piano, and the startup log says
-nothing about the P-85; with them the log has
-`loaded soundfont .../samples/p85-epiano2/p85-epiano2.sf2` and
-`.../samples/p85-gpiano2/p85-gpiano2.sf2`.
+## Using it
 
-The archives are the `electronic-instruments/yamaha-p85-epiano2` and
-`yamaha-p85-gpiano2` folders in my Google Drive: the recordings (FLAC),
-their measurements and README, and a built soundfont each.  To set up, copy
-the soundfonts into place:
+The window draws the computer keyboard, lit up to show current state.  Each
+key carries its letter in the corner, the abbreviation from the paper tab on
+the physical keyboard in the middle, and what it actually does underneath:
 
-```
-$ mkdir -p samples/p85-epiano2 samples/p85-gpiano2
-$ cp "<Drive>/electronic-instruments/yamaha-p85-epiano2/p85-epiano2.sf2" \
-     samples/p85-epiano2/
-$ cp "<Drive>/electronic-instruments/yamaha-p85-gpiano2/p85-gpiano2.sf2" \
-     samples/p85-gpiano2/p85-gpiano2-p85only.sf2
-$ python3 -m venv /tmp/p85-venv && /tmp/p85-venv/bin/pip install numpy
-$ /tmp/p85-venv/bin/python gp2-hybrid-sf2.py \
-     samples/p85-gpiano2/p85-gpiano2-p85only.sf2 \
-     "<Drive>/electronic-instruments/yamaha-p121-piano-var1/soundfont/p121-piano-var1.sf2" \
-     samples/p85-gpiano2/p85-gpiano2.sf2
-```
+* **QWERTY row** (green) turns endpoints on and off.  Hold shift to pick which
+  endpoint the modifier keys act on instead of toggling it; the selected one
+  gets a yellow outline whether or not it's switched on.
+* **Letter keys** (orange) pick the voice for the selected endpoint — or the
+  drum sound, when the drum endpoint is selected, or a pad, when a drone is.
+  The drones, the Breath Gate, the jaw harp, the whistle and the mandolin
+  each have a list of their own: see their sections.
+* **Modifier keys** (purple) are the per-endpoint flags: downbeat, upbeat,
+  chord, octave, and so on.  They light up for whichever endpoint is selected,
+  so switching endpoints switches what's lit.  On the drum, and on the drones,
+  some of them mean something else: see [The drum](#the-drum) and [The drones'
+  pads](#the-drones-pads).
+* **Function row and arrows** (teal) are whole-rig settings and the musical
+  mode.
+* **`1`** (pink) is the whistle bass, which is its own synthesis engine rather
+  than a fluidsynth channel -- see [The whistle bass](#the-whistle-bass).
+* **Left `option`** (pink, `M`) is the mandolin, on the audio device's second
+  input -- see [The mandolin](#the-mandolin).
 
-That's all jammer needs (20MB and 125MB).  It also finds them via
-`$JAMMER_P85_SOUNDFONT` and `$JAMMER_P85_GP2_SOUNDFONT`, and `Jammer.app`
-looks in `~/code/jammer/samples/`.
+Click the key signature at the top left to play in another key.  You can click
+keyboard keys with the mouse too, shift-clicking to select.
 
-To rebuild one -- after changing its builder, say -- copy that whole folder
-(570MB and 420MB) to `samples/p85-epiano2/` or `samples/p85-gpiano2/` and run
-`p85-sf2.py` or `p85-gpiano2-sf2.py`, which need numpy and soundfile (and
-scipy, for `p85-sf2.py`):
+Cmd-Q does nothing, since `Q` is the jaw harp and right beside it: quit from
+the menu, or close the window.  A key held down is one strike.
 
-```
-$ python3 -m venv /tmp/p85-venv
-$ /tmp/p85-venv/bin/pip install numpy scipy soundfile
-$ /tmp/p85-venv/bin/python p85-sf2.py           # samples/p85-epiano2/p85-epiano2.sf2
-$ /tmp/p85-venv/bin/python p85-gpiano2-sf2.py \
-     --out=samples/p85-gpiano2/p85-gpiano2-p85only.sf2
-```
+### The keys
 
-and then `gp2-hybrid-sf2.py` as above, for Grand Piano 2.
+Each key's paper tab, and what it does.  Shift with a green key selects that
+endpoint instead of switching it.
 
-Copy the result back to the Drive folder so the two stay in step.  The
-recordings can't be remade without the P-85 itself: never delete the Drive
-copies.  How they were recorded, and what the voices turned out to be made
-of, is in each archive's README (also `samples/p85-*/README.md`).
+| key | tab | |
+|---|---|---|
+| `esc` | FR | reset everything |
+| `F1` | ER | clear the selected endpoint |
+| `F2` | TB | the selected endpoint out of the [talkbox](#the-talkbox); with the whistle selected, which input its effects hear |
+| `F3` | NR | number recognition: a spoken number chooses the chord ([Speech recognition](#speech-recognition)) |
+| `F4` | P | Pulse on the selected endpoint: the breath's upbeat pulse, automated |
+| `F5` | DS | Drum Some: pedals 1, 3 and 4 choose the chord |
+| `F6` | AL | Air Lock |
+| `F7` | AF | Follow Air |
+| `F8` | SR | speech recognition: spoken commands |
+| `F9` | DCN | Drum Chooses: every pedal chooses a note, with the foot bass set up to play them |
+| `F10` | AADD | any pedal can start a beat |
+| `` ` `` | BG | [the Breath Gate](#the-breath-gate) |
+| `1` | WH | [the whistle bass](#the-whistle-bass) |
+| `2` `3` | FB2 FB3 | Bounce Bass and Skip Bass, [the extra foot basses](#the-extra-foot-basses) |
+| `4` `6` `7` | SB ST SP | [the breath sweeps](#the-breath-sweeps-and-kick-duck): bass, treble, peak |
+| `5` | KD | [Kick Duck](#the-breath-sweeps-and-kick-duck) |
+| `8` `9` | Db2 Dc2 | Pad Bass and Pad Chord, a second pair of [drones](#the-drones-pads) |
+| `0` | J/R | jig time |
+| `-` `=` | - + | the selected endpoint's volume |
+| `delete` | | VOICE LEAD, for [the drones](#the-drones-pads) |
+| `tab` | d | [the drum](#the-drum) |
+| `Q` | JH | the jaw harp |
+| `W` | FB | the foot bass |
+| `E` | ARP | the arpeggiator |
+| `R` | FX | Flex |
+| `T` `Y` | L H | Low and Upper: the keyboard's two halves |
+| `U` | Ov | Overlay |
+| `I` `O` | Db Dc | Drone Bass and Drone Chord |
+| `P` | II | doubled |
+| `[` | Q | pre uniq |
+| `]` `\` | ↑ ↓ | octave up and down |
+| `A`-`H`, `Z`-`M` | | the selected endpoint's voice: SynBass 2, SynBass 1, Acoustic Bass, Drawbar, Fretless, Rock Organ; Pan Flute, Vox Lead, E. Piano, Bari Sax, Saw Lead, and [the P-85's](#the-p-85s-voices) E.Piano 2 and Grand Piano 2 |
+| `J` `K` `L` | DB UB UH | downbeat, upbeat, up high |
+| `;` `'` | S SS | clipped, shorter |
+| `,` `.` | C V | chord, vel |
+| `/` | f | fade out, or back in |
+| left `option` | M | [the mandolin](#the-mandolin) |
+| arrows | | the mode: `↑` major, `←` mixolydian, `↓` minor, `→` freygish |
 
-`make app` instead builds a self-contained `Jammer.app` that carries the
-soundfont and its own copies of libfluidsynth and everything under it, so it
-runs on a Mac without homebrew.
+### Before a gig
 
-`make dist` builds on that a `Jammer.zip` to hand out: the app signed with a
-Developer ID, notarized and stapled, so it opens on another Mac without
-Gatekeeper refusing it.  It needs a Developer ID Application certificate and
-the notary service's credentials, once; `dist.sh` says how.  It runs on the
-macOS homebrew's libraries were built for and later, on Apple Silicon.  A
-release goes up as `Jammer-<version>.zip` (`CFBundleShortVersionString` in
-`Info.plist`): `scp Jammer.zip ps:jtk/Jammer-1.1.zip`, which serves it at
-https://www.jefftk.com/Jammer-1.1.zip.
+Everything worth checking is on the rows under the keyboard:
 
-`make test-mac` checks the on-screen keyboard against `handle_keypad`: that
-every key is bound to something real, that no two keys collide or overlap, and
-that the lit state follows the configuration.  For the whistle it also checks
-that selecting it actually redirects the shared keys -- and, just as much,
-that leaving it puts them back.
+* **The MIDI row**: a dot and the last message from each of the pedals, the
+  breath controller and the piano.  Tap each; one that shows `--` isn't
+  connected.
+* **The audio row**: where the sound is going and how loud, and the mandolin:
+  whether it's on, its voices, `in -NNdB` for setting its gate, and "no input
+  2" on a device without one.  It says so, here, when something's wrong with
+  the output: `NO AUDIO Ns` in red while nothing is asking for audio (jammer
+  reopens the device after 1, 2, 4... seconds of that), `no Scarlett` when
+  the interface asked for isn't there and it's playing out of the system
+  default, and `reopened N×` if it has had to bring the output back since
+  launch.  A device at another sample rate than jammer started at says to
+  restart jammer.
+* **The whistle row**: the microphone, the level it's hearing, the note it's
+  finding, its added latency, and `reopened N×` likewise.  Whistle at it: a
+  strong whistle reads 0.03-0.3 ([Getting the level
+  right](#getting-the-level-right)).
+* **The speech row**, with `F3` or `F8` on: what it's hearing, the gate, and
+  what's keeping it from hearing you if anything is.  "numbers only" means
+  Apple's recognizer isn't available -- not authorized, or its service is
+  down -- and only your own number recognizer is listening, which is enough
+  for calling chords but not for "press ...".
 
-`make whistlelevels && ./whistlelevels` measures whether the whistle can
-reach the endpoints it plays beside, the way `kitlevels` does for the drum
-kits.  See below: the answer turns on the microphone, not on any volume
-control.
+The levels that depend on the room are in the menus and remembered: Audio
+Output for the global volume, the right side's, the mandolin's and the
+talkbox's; Whistle for the microphone's gate and full-blow level; Vocal FX
+for the effects' gates; Speech Recognition for its gate.
 
-**Levels are perceived loudness at stage volume** (`loudness.h`): the ISO
-226:2003 equal-loudness contour at 90 phon, the ear at a loud PA.  Every
-levelling tool goes by it -- `kitlevels`, `pads`, `whistlelevels`,
-`voicefx-levels`, `audition` -- and each checks it against the standard's
-own table before trusting a number.  They used to go by A-weighting, which is
-the ear at a quiet 40 phon, where bass is heard much less: 23dB down at 75Hz,
-against 12dB at stage volume.  Levelled that way, anything mostly bass came
-out about 10dB louder than it measured.  Moving over moved some levels:
-the deep kicks (the 808s, Room 2) down 2-4dB and the thin ones (Synth,
-Bongos, Blocks) up, most of the pads 1-3dB down, the vocal-effect basses
-into line.  The kit sounds set by ear (the 808s' hats, the 808 B and Room 6
-kicks) kept the sound the ear gave them, and their offsets in `kitlevels.c`
-now say what that measures.
+## The instruments
+
+### The drum
+
+`tab` is the drum: with it on, the pedals play a kit, and while they keep a
+beat the modifier keys set a pattern around them.
+
+**The modifier keys.** On the drum kit, downbeat puts the kit's kick on the
+kick pedal: every kick, including extra ones between beats, which don't fit the
+tempo and so start no beat of their own.  And upbeat, doubled and pre uniq put
+the kit's hat, or the Feet's toe, on the upbeat, the preup and the predown.
+Chord, which the drum has no use for, is breath fill there: whether blowing
+fills out the kit; and `M` next to it, which has no kit on it, is breath hard,
+in purple: whether blowing has everything hit harder.  The drum starts on
+downbeat, upbeat, pre uniq, breath fill, breath hard and vel: "kick . hat hat",
+the breath filling it out and hitting it harder, and each pedal as hard as it's
+hit.  And on the right, the drum's side of the main output, with TB off -- its
+kits, the Feet and the Grid Hat all go where the drum does.  Hit the hat pedal
+(4) any time after the kick, and the rest of that beat's in-between steps --
+the hats, or the Feet's taps, whether the keys put them in or the breath fills
+them -- are left to it, until the next kick: the kick alone gets "kick . hat
+hat", and the hat pedal can take over from it and hand it back a beat at a
+time.  The rim and ride pedals leave them be.  A hat pedal within 80ms after
+the pattern's own hat or tap is taken for that one, a little late: it takes
+over the rest of the beat, but plays nothing more.
+
+**The drum's kits**: with the drum selected, `A` is Rim, `S` the Feet, `D` the
+Stompy Feet, `F` the Bare Feet, `G` the Hand Drums, and `Z X C V` 808 A, 808 B,
+Room 2 and Room 6, and `H` switches the Grid Hat on and off over whichever of
+them is on.  The lit kit's key again switches the kit off altogether, leaving
+the pedals and the pattern silent and the Grid Hat, if it's on, on its own.
+The Feet are the kit it starts on.  Switch the drum on with `tab` for them.
+Every kit plays the same way: each drum pedal is a sound of its own whenever
+it's hit, beat or no beat, and while the pedals keep a beat the modifier keys
+set the pattern -- which the breath fills out.  Blowing fills in the steps the
+keys leave out, of the preup, upbeat and predown, from about 15% of the breath
+to as loud as the rest by half, so from the start "kick . hat hat" fills in to
+"kick hat hat hat" -- with breath fill (`,`) on, as it starts; and has
+everything hit harder the harder you blow, as hard as it goes by 90% -- with
+breath hard (`M`) on, as it starts. Either can be off without the other.  On
+fluidsynth's kits, Rim, the 808s and the Rooms, the pedals are the kit's kick
+on 2 (with downbeat), its side stick on 1, its closed hat on 4 and its ride on
+3, each levelled against the Standard set by `kitlevels` as the rest of the kit
+is, at 90, or as hard as they're hit with vel; and blowing all the way plays
+everything a third again as hard, and on the Mac turns the kit up by as much as
+6dB besides, since a kick's velocity is already near the top.
+
+**Grid Hat**, in blue, since it isn't a kit like the others but a layer, over
+whichever kit is on, or over a drum synth the pedals play: the kit's own hat on
+the beat's 16ths, or three a beat in jig time, at 116 BPM without the pedals --
+with the pedals going, just where the foot bass plays, its upbeat a subbeat
+early and in jig time its lilt -- every other one a little softer, from barely
+there just past the gate to as hard as it goes at about 80% of the breath; and
+blowing on past about a third, more hats fade in halfway between, up to the
+softer ones' level at about 95%, until blowing hard it's 32nds, or six a beat
+in jig time.  Only the hat, whatever the kit under it: the pedals and the
+modifier keys leave it be.  It's the kit's hat, from the kit's own percussion
+set, so it blends with it -- over the Feet and the Stompy Feet, their hat, the
+toe's tap the hihat pedal plays, and over the Bare Feet and the Hand Drums
+theirs; with no kit, the Standard set's closed hat -- on a channel of its own
+that's panned with the drum.
+
+**Feet**: French Canadian foot percussion, leather shoes on a well-sprung
+wooden floor. Each drum pedal is a step of its own whenever it's hit, beat or
+no beat: the kick (2) a thump (with downbeat), the hihat (4) a tap, the snare
+(1) a lower tap, half of it the Bare Feet's slap, and the ride (3) a lower one
+still.  As hard as the pedal's hit: a firm hit, velocity 100, as loud as the
+grid's steps, a softer one quieter, and one harder louder and landing harder
+too, towards a stomp.  The grid's taps follow the kick the same way, going by
+the last four kicks' velocity on average. And while the pedals keep a beat, the
+grid fills in: from the start, without a breath, a gentle "thump . tap tap",
+the pedal's step on the beat, and toe taps on the foot bass's upbeat and
+predown, leaning as the Grid Hat does (in jig time "thump . tap"), and only
+within the beat the last kick started, so the last kick's taps are the last.
+Blowing fills in the gap, the preup, and has every step hit harder, louder and
+deeper, until by 90% they're stomps.  The Mac's own sound, modelled on
+recordings of real feet: a wooden floor doesn't ring at a pitch, and a step is
+a few hits a few milliseconds apart, each a burst of noise in three broad bands
+-- the leather's click, the boards' body, and the floor's low answer swelling
+just after -- with a quiet room tail.  The thump is the heel landing and the
+ball of the foot slapping down 16ms later; the upbeat's tap one sharp, bright
+click; the predown's, and the fill, duller, a few small hits with hardly any
+click.  Stomps come down flatter, the hits closer together, and heavier in the
+low.  No two steps are quite alike, as a player's aren't: each a little harder
+or softer, brighter or duller, longer or shorter, and a step on the grid up to
+5ms behind it; a pedal's comes when it's hit.  Up high, clipped, shorter and
+vel are for fluidsynth's kits; the Feet leave them be.
+
+**Stompy Feet**: the Feet, taps and all, but the kick's heel comes down on a
+stomp board -- a hardwood top on a hollow box -- miked and EQ'd towards a bass
+drum: the box's short boom around 85Hz, a low shelf up under 110Hz, its honk
+taken out around 450Hz and the rumble under 45Hz cut.  6dB louder than the
+Feet's thump to the ear, and deeper.
+
+**Bare Feet**: barefoot on a wooden floor, fitted to recordings of it, each
+sound played eight times: the kick (2, with downbeat) a heel, and softly a
+light kick; the snare (1) the flat of the foot slapped down; the ride (3) a
+lighter slap; and the hihat (4) a slap with more floor and less brightness (the
+other way around from the other kits).  The grid's hats and the Grid Hat are
+the lighter slap.  On the grid, the upbeat's the hihat's and the preup and
+predown light kicks.  Each is a slap of skin -- a burst of noise over in a
+millisecond or two, through five bands from 500Hz to 8kHz -- and the floor's
+answer to the foot's push: noise as loud as the push and the room after it,
+through broad bands from 40 to 250Hz, and the push itself, a thud; they differ
+in how much of each and how quickly.  The floor has no pitch, as the recordings
+don't.  Where the Feet go by how loud and how near a stomp, the Bare Feet go by
+how hard the foot comes down, all of it: the recordings were each sound played
+softly and firmly, and the snare harder still, and a pedal's velocity picks
+where between them -- 40 about the soft ones, 100 the firm ones, 127 past them
+-- the sound following along from one take to the next in loudness, brightness,
+sharpness and how many contacts the foot makes, and carrying on the same way
+past the softest and hardest.  Blowing, with breath hard, has them land harder
+again.  A firm kick and a firm snare are as loud as the Feet's firm thump, and
+the hihat and ride as loud as each other, 4dB under them; the hats no pedal
+plays, the grid's upbeat and the Grid Hat, 6dB under the hihat pedal's, and the
+grid's predown (pre uniq) 6dB under too.  No two alike, as the recordings
+aren't.
+
+**Hand Drums**: what the Bare Feet first were, played the same way, but the
+floor rung at its modes -- 62, 83, 125 and 153Hz, and 50Hz that a heel's weight
+pulls the lowest down to -- the same few pitches every hit, which sounds more
+like hand drums than feet.
 
 ### The extra foot basses
 
@@ -605,6 +294,10 @@ carry the new ones instead.
 
 ### The drones' pads
 
+`8` and `9` are Pad Bass and Pad Chord: a second drone bass and drone chord,
+over the first pair on `I` and `O`, for layering two pads.  They start on
+Warm Pad, where the first pair start on Rock Organ.
+
 With any of the four drones selected (`I`, `O`, `8`, `9`) the voice keys pick
 from their own list instead of the usual voices: Rock Organ, which the drones
 have always been, and the pads picked out with `make pads && ./pads`.
@@ -614,24 +307,26 @@ have always been, and the pads picked out with `make pads && ./pads`.
 | `A` Church Organ | `S` Synth Strings 1 | `D` Synth Voice | `F` Synth Brass 1 | `G` Synth Brass 2 | `H` Rock Organ |
 | `Z` Warm Pad | `X` Polysynth | `C` Halo Pad | `V` Sweep Pad | | |
 
-`B`, `N` and `M` do nothing then -- except on the Breath Gate, where they,
-and Church Organ's, Synth Brass 2's and Warm Pad's keys, are its own voices.  The list is `DRONE_VOICES` in
-`jammermidilib.h`, and `handle_keypad` does the picking.
+`B`, `N` and `M` do nothing then -- except on the Breath Gate, where they, and
+Church Organ's, Synth Brass 2's and Warm Pad's keys, are its own voices.  The
+list is `DRONE_VOICES` in `jammermidilib.h`, and `handle_keypad` does the
+picking.
 
-Every pad on the list is levelled to Rock Organ as the drones used to play
-it, by perceived loudness -- and the chord drones 2dB above that, since they'd been a
-little quiet -- with its own channel volume for the bass drones and for the
-chord drones.  The drones strike harder than they did (velocity 115 and 40,
-up from 70 and 30) so the quieter pads can get there.  `./pads --levels` works those volumes out and `./pads --check`
-(part of `make test-mac`) fails if they drift.
+Every pad on the list is levelled to Rock Organ as the drones used to play it,
+by perceived loudness -- and the chord drones 2dB above that, since they'd been
+a little quiet -- with its own channel volume for the bass drones and for the
+chord drones.  The drones strike harder than they did (velocity 115 and 40, up
+from 70 and 30) so the quieter pads can get there.  `./pads --levels` works
+those volumes out and `./pads --check` (part of `make test-mac`) fails if they
+drift.
 
-**VOICE LEAD** (`delete`) is for all the drones at once, so none of them
-jump while the rest glide.  With it on, each new chord moves each voice to the nearest
-note of the new chord, in whichever octave that is, and holds the notes the
-two chords share rather than striking them again -- the way a pianist moves
+**VOICE LEAD** (`delete`) is for all the drones at once, so none of them jump
+while the rest glide.  With it on, each new chord moves each voice to the
+nearest note of the new chord, in whichever octave that is, and holds the notes
+the two chords share rather than striking them again -- the way a pianist moves
 between chords, rather than every voice jumping in parallel.  A pull back
-towards the drones' usual octave stops a long run of chords from wandering
-off, and the same chord again is struck again, as it would be without it.
+towards the drones' usual octave stops a long run of chords from wandering off,
+and the same chord again is struck again, as it would be without it.
 `voice_lead` in `jammermidilib.h`.
 
 When number recognition (`F3`) hears a new chord, voice-led drones glide
@@ -649,18 +344,82 @@ sounding drones' chords again, onto or off their voice channels, so the very
 first change after has voices to glide.
 
 `DOUB` (`P`) and `PRE UNIQ` (`[`), which the drones had no use for, are their
-**trance gate**: the pad is chopped on the beat's grid, in 8ths with `P`,
-16ths with `[`, and the syncopated 1 . 3 4 with both -- or in jig time
-(`0`), where a beat is three 8ths, those three, six 16ths, and 1 . 3 4 . 6.
-The grid is the foot bass's, not an even one: the gate opens where the foot
-bass plays, the upbeat a hair early, and in jig time the 8ths at 0, 21 and 45
-of the beat's 72 subbeats rather than 0, 24 and 48, the lilt of a jig.  Only inside the beat
-the last pedal hit started -- once the feet stop, the pad just holds.  It's
-on the audio, per channel (`apply_trance_gates` in `macapi.h`).
+**trance gate**: the pad is chopped on the beat's grid, in 8ths with `P`, 16ths
+with `[`, and the syncopated 1 . 3 4 with both -- or in jig time (`0`), where a
+beat is three 8ths, those three, six 16ths, and 1 . 3 4 . 6. The grid is the
+foot bass's, not an even one: the gate opens where the foot bass plays, the
+upbeat a hair early, and in jig time the 8ths at 0, 21 and 45 of the beat's 72
+subbeats rather than 0, 24 and 48, the lilt of a jig.  Only inside the beat the
+last pedal hit started -- once the feet stop, the pad just holds.  It's on the
+audio, per channel (`apply_trance_gates` in `macapi.h`).
 
 `8` and `9` are cleared exactly like `I` and `O`, and `is_drone()` is what
 the places that treat the drones specially ask.  Like the extra foot basses
 their pseudo-notes aren't mnemonic: they're `w`-`z`.
+
+### The Breath Gate
+
+`` ` `` (green) is the Breath Gate: a drone chord, like `O`, that sounds only
+while you blow, so pulsing the breath chops it into a rhythm.  It opens a
+little way into the breath and shuts a little below that, so a breath at the
+edge doesn't chatter.  Each breath after the breath has come all the way to
+rest strikes the chord afresh, so it opens on the pad's attack; pulsing without
+coming to rest just chops the chord that's sounding.  It starts as the Brushes
+alone, with no pad: switch it on and blow to stir them, and a pad's key adds a
+pad under it.  With it selected the voice keys are a row each: the bottom row,
+in orange, picks from seven of the drones' pads -- Synth Strings on `Z`,
+Polysynth, Halo Pad and Sweep Pad on `X C V` as on every drone, then Synth
+Voice, Synth Brass 1 and Rock Organ on `B N M` -- and the home row, in blue, is
+its own voices, in place of a pad: percussion on `S D F` played by moving the
+breath rather than by how hard it is, so holding it steady is silence, and the
+build-and-drop voices on `G` and `H` (see [Builds and
+drops](#builds-and-drops)).  `J` and `K`, DOWNBEAT and UPBEAT elsewhere but
+nothing to a drone, are shakers: the Brushes on `J` and the Tamb Shake on `K`.
+Blowing stirs the brushes round the head without letting up, the jazz drummer's
+stirring the soup, faster and louder the harder you blow, and nothing else: no
+slap or tap.  Blowing jiggles the tambourine in the hand, on the beat's grid --
+32nds, or six a beat in jig time, at 116 BPM without the pedals -- its jingles
+just touching each other at each turn of the hand just past the gate, and
+clashing harder, more of them, and rattling on between, until at 90% it's a
+rough, hard shake. The brushes' stir and the tambourine are the Mac's own
+sound: the stir noise through the head's swish and the bristles' hiss, steady
+for a steady breath, and brighter and grittier the faster it goes; the
+tambourine a dozen jingles each shaking on its own, thrown against its pair a
+moment after the hand turns, its own moment, bouncing back, and rattling
+between, each noise through two bands of its own around 5kHz and 11kHz, as the
+soundfont's tambourine is. Its own voices are layers: each key switches one on
+or off, and any of them can play together, over the pad or without one.
+There's only ever one pad, since it's the one voice that uses the Breath Gate's
+channel; its key again lets go of it, leaving the layers on their own.
+* **Guira** (S): a wire brush over a punched metal cylinder, each ridge a
+  "tsch".
+* **Guiro** (D): every fortieth of the breath's range it moves is one click, so
+  slow is a ratchet and fast a zip.
+* **Washboard** (F): the same over finer ridges, with a thimble on metal.
+
+The percussion is its own sound, not fluidsynth's, so the sweeps and Kick Duck
+leave it alone.  The pad goes through them like any other.
+
+### The breath sweeps and Kick Duck
+
+`4`, `6` and `7` (purple, like Pulse) are the breath sweeps: filters on
+everything fluidsynth plays that follow the breath controller, and leave it as
+it was when you aren't blowing.  `4`, Sweep Bass, takes more and more of the
+bass out the harder you blow (a high-pass from 10Hz up to 1.2kHz), and lets it
+back in as you stop.  `6`, Sweep Treble, does the same from the top (a low-pass
+from 18kHz down to 300Hz).  `7`, Sweep Peak, sweeps a resonant peak up from
+250Hz to 5kHz, the riser sound, with the rest brought down a little so it
+doesn't overload.  Any of them can be on together.  Not the whistle, which
+isn't fluidsynth's.
+
+`5` (purple, like Pulse) is Kick Duck: each kick ducks everything else
+fluidsynth is playing and brings it back up over the beat, for the pump of a
+sidechained mix.  The kick, the foot basses (`W`, `2`, `3`) and the arp (`E`)
+stay out of it, and so does the whistle, which isn't fluidsynth's.  It's set
+off by the kick pedal, whether or not the drum is on here -- so it works with
+the pedals playing a drum synth of their own -- and by the drum's kick when it
+sounds on another pedal's beat.  Skip a kick and that pump is skipped too. On
+the audio, not CC11, so it doesn't fight the fades, the breath or Pulse.
 
 ### Builds and drops
 
@@ -670,7 +429,7 @@ doing: the breath voices stop within a few milliseconds of the breath, and
 the rest only ever fill the beat the last pedal hit started.
 
 **The Breath Gate's voices.**  With `` ` `` selected, blue layers that can be
-on together, and over its pad (see [Using it](#using-it)):
+on together, and over its pad (see [The Breath Gate](#the-breath-gate)):
 
 | key | voice | |
 |---|---|---|
@@ -692,25 +451,24 @@ be trusted.
 **Trance gate and voice leading** are on the drones: see [The drones'
 pads](#the-drones-pads).
 
-**The Vocoder**, on the whistle's `J`, plays the drones' chord with
-whatever goes into the whistle's microphone: saws on the root, third (once
-the feet or a voice have picked the chord, so it's known) and fifth, with
-noise in the top bands for consonants, through 16 bands.  Each note is
-played in six octaves at once under a fixed bell over pitch centred on
-180Hz, like a Shepard tone: a higher chord leans on its lower octaves, so
-changing chord changes the notes but not the register.  A gate that settles
-on the room's noise floor -- the quietest the microphone has been in the
-last 20 seconds -- keeps the band in the microphone from droning the chord,
-without taking a long held note for the room.  The level goes as the square root of the input, so it sits against
-the foot bass at about +2 to +12dB across a 10x range of input, and it has its
-own volume slider in the Vocal FX menu, apart from the whistle's.
-It's a layer rather than a voice: `J` switches it on and off over whichever
-whistle voice is playing, and the two sound together -- or, over a breath
-voice, the vocoder sounds while the breath voice breathes.  The lit voice key
-again, while the vocoder's on, silences the voice and leaves the vocoder
-alone; any voice key brings one back.  Switching the vocoder off after that
-leaves nothing playing, and the status row says `silent`, until a voice key
-brings a voice back.
+**The Vocoder**, on the whistle's `J`, plays the drones' chord with whatever
+goes into the whistle's microphone: saws on the root, third (once the feet or a
+voice have picked the chord, so it's known) and fifth, with noise in the top
+bands for consonants, through 16 bands.  Each note is played in six octaves at
+once under a fixed bell over pitch centred on 180Hz, like a Shepard tone: a
+higher chord leans on its lower octaves, so changing chord changes the notes
+but not the register.  A gate that settles on the room's noise floor -- the
+quietest the microphone has been in the last 20 seconds -- keeps the band in
+the microphone from droning the chord, without taking a long held note for the
+room.  The level goes as the square root of the input, so it sits against the
+foot bass at about +2 to +12dB across a 10x range of input, and it has its own
+volume slider in the Vocal FX menu, apart from the whistle's. It's a layer
+rather than a voice: `J` switches it on and off over whichever whistle voice is
+playing, and the two sound together -- or, over a breath voice, the vocoder
+sounds while the breath voice breathes.  The lit voice key again, while the
+vocoder's on, silences the voice and leaves the vocoder alone; any voice key
+brings one back.  Switching the vocoder off after that leaves nothing playing,
+and the status row says `silent`, until a voice key brings a voice back.
 
 **Vocal effects** beside the Vocoder are on the row keys next to it,
 `J K L ; '`, which the whistle has no other use for while it's selected.
@@ -753,18 +511,17 @@ whistle mic stays on the bass.  The whistle, the breath voices and speech
 recognition always listen to input 1.  It's dead on a device with one input.
 
 **Whistled notes don't go through them**, while they share input 1 with the
-whistle and the whistle is playing something -- a voice, or Whistle Breath;
-not with it off, or its voice silenced under the effects, when there's no
-whistling to keep out.  While the whistle's pitch detector is sure it's hearing a whistle --
-it's committed to a note, or its confidence is over 0.8, which comes a
+whistle and the whistle is playing something -- a voice, or Whistle Breath; not
+with it off, or its voice silenced under the effects, when there's no whistling
+to keep out.  While the whistle's pitch detector is sure it's hearing a whistle
+-- it's committed to a note, or its confidence is over 0.8, which comes a
 median 4ms into a note where committing takes 13-22ms -- the effects' input
-fades out within a millisecond, and stays out 80ms after, for the note's
-tail.  The effects hear their input 5ms late, so that's mostly down before a
-note's first sound reaches them -- always, so the guard coming and going
-doesn't jump them.  On whistle-synth's recordings, none of the
-whistling gets through; on the kept number clips, 98% of the voice does.  On
-input 2 there's no guard: singing there while you whistle on input 1 is
-left alone.
+fades out within a millisecond, and stays out 80ms after, for the note's tail.
+The effects hear their input 5ms late, so that's mostly down before a note's
+first sound reaches them -- always, so the guard coming and going doesn't jump
+them.  On whistle-synth's recordings, none of the whistling gets through; on
+the kept number clips, 98% of the voice does.  On input 2 there's no guard:
+singing there while you whistle on input 1 is left alone.
 
 **The Vocal FX menu** has all of this apart from the whistle: which effect is
 on (or None), which input it hears, the effects' volume, and a **gate** of
@@ -774,6 +531,63 @@ room is the band, and the room gate never shuts it out.  The whistle row
 shows the effects' input as `fx -NNdB` while one is on; set the gate a little
 above what it reads between phrases.  It starts at -54dB, where the gate was
 fixed before, and is remembered.
+
+### The jaw harp's voices
+
+The jaw harp (`Q`) has voices of its own, since it plays down at C1-B1, struck
+again each beat with PULSE, where most of the usual ones are slow to start or
+mud: Charang `A`, SynBass 1 `S`, Drive Guitar `F`, Fuzz Guitar `G`, Synth Brass
+1 `H`, Bassoon `X`, Tenor Sax `C`, Bari Sax `V`, Saw Lead `B`, Bass Lead `N`,
+Fifths Lead `M`, with `D` and `Z` empty. All but Charang and Bari Sax sit
+higher, as if OCT+ had been pressed -- once, and five times for Fifths Lead --
+on top of any presses of your own, and CHORD takes each up its own way: two
+octaves, as everywhere else, for Charang and Bari Sax; one for SynBass 1, Drive
+and Fuzz Guitar, Tenor Sax and Bass Lead; none for the rest.  The new ones are
+levelled to Bari Sax, by perceived loudness where they play (`JAWHARP_VOICES`
+in `jammermidilib.h`).
+
+### The P-85's voices
+
+`N` and `M` are two voices captured from my Yamaha P-85, on any endpoint (they
+replaced Bass Lead and Tubular Bells).  `N` is its E.Piano 2, a Rhodes-like
+voice, captured key by key for its bark.  The P-85 builds it from four velocity
+layers, each its own recording -- 1-60 nearly a sine, 61-81 a little brighter,
+82-112 the growl, 113-127 the full bark -- switching abruptly between them,
+with velocity otherwise only scaling the level, by one curve on every key.  The
+bark is strongest from A2 to A#4; below C2 the top two layers sound alike.
+Each note is a recorded attack and then a short loop under an exponential fade,
+4.4dB/s up to E4 and faster above (about 32dB/s at C8), the same in every
+layer.  The soundfont does the same thing -- per key and layer, the first 0.4s
+of the capture and one loop, with the SF2 volume envelope doing the fade -- and
+matches a velocity sweep of C4 to within about 0.4dB per harmonic.  So turn on
+VEL (`.`) for it, or every note plays at 75, in the second layer, and never
+barks.  `M` is its Grand Piano 2 from B2 up: one recording per group of keys,
+and for softer notes the same recording through a gentle lowpass that opens
+with velocity (fully from ~113), with a velocity curve that differs by key; the
+soundfont matches the P-85 within about 0.4dB in level and 1.3dB in tone
+(1/3-octave bands).  Below B2 it's my Yamaha P-121's Piano variation 1, which
+plays the same recordings as Grand Piano 2 from B2 to G6 but its own in the
+bass, which I preferred 20 times out of 20 in a blind test.  It joins at B2
+with variation 1's own balance between bass and middle, on Grand Piano 2's
+velocity curve (`gp2-hybrid-sf2.py`).  Both are at CC7 97 (`voices.h`): Grand
+Piano 2 levelled to Bari Sax by perceived loudness at Overlay's velocity, and
+E.Piano 2 2dB under that, by ear, for its sharp attacks; FluidR3's E.Piano on
+`C` is about 5dB louder than Bari Sax.  Both are mono, for jammer's
+one-side-per-voice panning.  They're their own soundfonts, bank 100 programs 0
+and 1: `samples/p85-epiano2/p85-epiano2.sf2` (20MB, built by `p85-sf2.py` from
+352 recordings, 570MB; needs numpy, scipy and soundfile) and
+`samples/p85-gpiano2/p85-gpiano2.sf2` (125MB, built by `gp2-hybrid-sf2.py` from
+Grand Piano 2's soundfont -- itself built by `p85-gpiano2-sf2.py` from 176
+recordings, 420MB; needs numpy and soundfile -- and the P-121 variation 1
+soundfont).  The P-85 stops at A0, but both go down to E0, for keyboards that
+do: A0's sample stretched down (`--low-key` sets the lowest).  MIDI to a P-85
+ignores its panel buttons: E.Piano 2 is bank LSB 122, program 4 (0-based),
+Grand Piano 2 LSB 112, program 0, and with nothing sent it plays Grand Piano 1.
+`samples/` is gitignored and never goes into Jammer.app: Yamaha's manual allows
+copies of its sounds for personal use only.  Jammer looks for them beside
+FluidR3, then in `~/code/jammer`, or at `$JAMMER_P85_SOUNDFONT` and
+`$JAMMER_P85_GP2_SOUNDFONT`; without them `N` plays FluidR3's E.Piano and `M`
+its Grand Piano.
 
 ### The whistle bass
 
@@ -789,20 +603,18 @@ It's an instrument on the keyboard but **not an endpoint**: endpoints are
 fluidsynth MIDI channels and this one makes its own sound, so `jammermidilib.h`
 doesn't know about it.
 
-* `1` switches it on and off.  Shift-`1` selects it, the same way shift over
-  an endpoint's key selects that endpoint.
+* `1` switches it on and off.  Shift-`1` selects it, the same way shift over an
+  endpoint's key selects that endpoint.
 * **While it's selected** the voice keys pick its ten voices -- Bass,
   Octaveless, Reese, 808, FM, Sub FM, Square, Drawbar, High Drawbar, Accordion
   on `A S D F G H` and `Z X C V`, or the breath voices on `N` and `M` (see
-  [Breathing into the microphone](#breathing-into-the-microphone)), or
-  **Pass Through** on `B`: the microphone itself, 6dB under the whistle's
-  level so it's less likely to feed back; `J K L ; '`
-  layer the Vocoder or one of the effects beside it over whichever it is (see [Builds
-  and drops](#builds-and-drops)); and
-  `]`/`\` and `-`/`=` move its octave
-  and its volume.  The per-endpoint flags go dark, because the endpoint they'd
-  act on isn't what's on screen.  Shift over any endpoint's key hands the keys
-  back.
+  [Breathing into the microphone](#breathing-into-the-microphone)), or **Pass
+  Through** on `B`: the microphone itself, 6dB under the whistle's level so
+  it's less likely to feed back; `J K L ; '` layer the Vocoder or one of the
+  effects beside it over whichever it is (see [Builds and
+  drops](#builds-and-drops)); and `]`/`\` and `-`/`=` move its octave and its
+  volume.  The per-endpoint flags go dark, because the endpoint they'd act on
+  isn't what's on screen.  Shift over any endpoint's key hands the keys back.
 * The voices are looked up **by name** in whistle-synth's presets table at
   startup, not by index: presets there have come and gone, and an index that
   shifted would put a different instrument under every key.
@@ -900,21 +712,21 @@ it off, or to another voice, lets the breath come to rest.  A real breath
 controller plugged in alongside still works, the two taking turns.
 
 * **Whistle Breath** (`N`) is how loud you're whistling, counted only while the
-  whistle's pitch detector hears a whistle -- a note inside the whistle's range,
-  above its gate.  Talking is far below that range, so calling chord numbers
-  doesn't breathe.  It has its own **Whistle Breath gate** and **full level**
-  in the Whistle menu, apart from the bass's: a breath wants to start on the
-  quietest whistle and leave room above it to whistle harder, where the bass
-  wants a strict gate and a full level it reaches easily.  They start at 8
+  whistle's pitch detector hears a whistle -- a note inside the whistle's
+  range, above its gate.  Talking is far below that range, so calling chord
+  numbers doesn't breathe.  It has its own **Whistle Breath gate** and **full
+  level** in the Whistle menu, apart from the bass's: a breath wants to start
+  on the quietest whistle and leave room above it to whistle harder, where the
+  bass wants a strict gate and a full level it reaches easily.  They start at 8
   (6x the room) and 5 (0.220).
 * **Blow Noise** (`M`) is a layer rather than a voice: `M` switches it on and
   off over whichever whistle voice is playing, so a whistled bass line goes on
-  while you blow, and the status row adds `+blow`.  (Over Whistle Breath,
-  which is silent, Whistle Breath has the breath controller, there being only
-  one.)  It's how hard you're blowing into the microphone, counted
-  as far as what comes in is broad noise: its energy spread evenly across six
-  octaves from 250Hz to 8kHz.  A whistle or a vowel doesn't count, but an "f",
-  "th" or "s", or the breath before a word, does: they're short blows.
+  while you blow, and the status row adds `+blow`.  (Over Whistle Breath, which
+  is silent, Whistle Breath has the breath controller, there being only one.)
+  It's how hard you're blowing into the microphone, counted as far as what
+  comes in is broad noise: its energy spread evenly across six octaves from
+  250Hz to 8kHz.  A whistle or a vowel doesn't count, but an "f", "th" or "s",
+  or the breath before a word, does: they're short blows.
 
 Blow Noise answers at once, with nothing waiting to be sure it's a breath,
 and has its own **Blow gate** and **Blow full level** in the Whistle menu: the
@@ -1076,7 +888,206 @@ the status row says which rate it wanted.  (Note that this is a change for the
 rest of the rig too: fluidsynth used to always run at its own default of
 44100.)
 
-### Audio output
+### Speech recognition
+
+There are two keys, which can be on in any combination: `F3`, number
+recognition, is for choosing the chord by calling numbers, and `F8`, speech
+recognition, is for spoken commands.  It's the same recognizers listening
+either way -- the keys only say which of what they hear gets acted on -- so
+with just `F8` on, a number said to the room does nothing.  Both listen on the
+whistle's microphone, which has to be set up, though the whistle bass doesn't
+have to be on.
+
+`F3` is Drum Some (`F5`) with your voice choosing the chord instead of pedals
+1, 3 and 4, which go back to only keeping time.  So it's one of the three ways
+of choosing the chord, with `F5` and `F9`: switching one on switches the
+others off.  `F8` stays as it was.
+
+Say a Nashville number, one to seven, and the chord goes to that degree of the
+major key on the root -- 1 I, 2 ii, 3 iii, 4 IV, 5 V, 6 vi, 7 vii° -- whatever
+the arrow keys say.  Only the words and digits count, not "to" or "for", so
+talking to the room doesn't change chords.  It's Apple's on-device speech
+recognition (`speech.h`); the first time it starts, macOS asks permission.  So
+that a bare `jammer-mac` can ask, `Info.plist` is linked into it, which also
+means running it from a terminal now shares `Jammer.app`'s saved settings.
+
+With `F8` on, any button can be pressed by saying "press" and then its name:
+"press foot bass", "press drum some", "press octave up".  "select" instead of
+"press" is shift-click, for the buttons where that means something.  "change
+key to B" and "change mode to minor" do what the key picker and the arrow
+keys do; only the natural keys, with no sharps or flats.  Without the
+lead-in words a name does nothing, so talking to the room is safe.  These
+happen the moment they're heard; only numbers wait for the beat.  A lead-in
+followed by no name it knows -- a name misheard -- is dropped along with
+everything after it, so "press bass one" for a misheard "SynBass 1" can't
+turn into a change to the I.
+
+A button's name is what's written on it right now, so the voice keys answer to
+the drum kits, the drones' pads or the whistle's voices when those are showing
+("press warm pad" with a drone selected).  Labels that are abbreviations,
+symbols, or cut short to fit also answer to spelled-out names -- "volume up",
+"octave down", "clear endpoint", "electric piano", "speech recognition" (F8),
+"number recognition" (F3),
+"drum chooses notes" (F9), "frequency modulator", and "synth bass 1" or
+"bass 1" for SynBass 1, since the recognizer doesn't know "synbass" and
+drops it -- listed in
+`SPOKEN_ALIASES` in `keypad.h`.  Spaces and number words don't matter: "room
+two" is Room 2.
+
+No button's name is the start of another's, in any selection state, and a
+test holds that: a name that's the start of a longer one has to wait to see
+if it's going to grow, and saying the longer one with a pause in the middle
+would press the shorter.  Keys and modes don't wait either: the modes'
+names are all different from the start, and a key is always one word -- only
+the natural keys, no sharps or flats -- so "change key to E" is E at once
+rather than maybe the start of "ef".
+
+The recognizer is given a dictionary of every phrase it should expect, so that
+"press foot bass" beats "press foot base" and "arpeggiator" beats "or
+educator".  `speechphrases` prints the phrases from the jammer's own tables, so
+renaming a button renames it for the recognizer too; `speechmodel.swift`
+(Swift, since that's the only way Apple offers) turns them into training data,
+`speech-model.bin`, with pronunciations for the unusual words from
+`SW_PRONUNCIATIONS` in `speechwords.h`; and at startup it's compiled into a
+custom language model on the Mac that runs it, once per version of the data.
+Since macOS 27.2 the speech service will only do that for a process in the App
+Sandbox, which jammer isn't, so the compiling is done by `speechcompile`, a
+small sandboxed helper beside the executable (`speechcompile.swift`): the
+training data goes into its container,
+`~/Library/Containers/com.jefftk.jammer.speechcompile`, and the compiled model
+is read back from there.  `make run-mac` and `make app` build both.  The same
+phrases go to the recognizer as hint words too.  On top of that, once "press"
+or "change key to" has been said, sound-alikes count -- "base" for "bass",
+"for" for 4 -- though never for a bare number.  The speech row shows the words
+it's hearing, and flags it while the dictionary is still loading or couldn't be
+loaded.
+
+Speaking is played, not just said.  Only what's loud enough to be said right
+into the microphone reaches the recognizer -- the gate, set from the Speech
+Recognition menu and shown as a white tick on the speech row's meter, which
+brightens while it's open.  It starts strict, at -20dBFS peak, so a caller
+across the room doesn't count.  And a number lands on the
+pedal beat nearest 1.7 beats after you *start* saying it, whichever
+recognizer heard it: a word started anywhere from 2.2 to 1.2 beats before a
+beat lands on it, however long the word took or the recognizer did.  So
+call "four" a beat and a half or so before the change.  Not one beat on,
+because a number and the moment it takes to be sure of it run about
+450-650ms, the better part of a beat at dance tempos.  The nearest beat
+rather than exactly so many beats on because nobody starts a word to the
+millisecond: landing exactly two beats after each put most changes between
+beats, a couple of hundred milliseconds off the band.
+
+Even so, calls spread over a whole beat, so one whose time falls near the
+halfway point between two beats could mean either -- and there the music
+decides.  Chords last a multiple of two beats (four or eight, mostly, and
+runs of two-beat ones), and a tune doesn't gain or lose beats, so jammer
+counts pedal beats and learns where in the bar changes have been falling
+from the calls that were clear, over the last 128 beats; a borderline call
+goes where they've been going.  The more calls have agreed, the more it
+trusts that: with none, every call goes by its time; after eight, all but
+the ones right on a beat follow the bar.  One or two changes out of step
+are taken as mistakes, three in a row as a beat dropped, and it starts
+over whenever the pedals stop.  Over five recordings that took the calls
+landing on the beat meant from 125 of 163 to 148; most of the rest were
+started less than a beat ahead, which nothing can land on time.  Keep the
+word short, though: a drawn-out "fooour" may not be heard in time, and if
+the beat's gone by it's the next one, never the moment it's heard.  Without
+the pedals it's 1.7 beats of 116 BPM after the onset.  On the beat itself:
+each pedal hit is a beat, and once the landing is within a quarter beat the
+next pedal makes the change inside the beat, just before its notes, since
+arriving a few milliseconds after it would only be heard on the next note;
+a pedal that hasn't come by the landing's time finds the change already
+made.  The speech row shows a change that's
+waiting with "…", and jammer's output logs the timing of each: when the word
+was heard and landed, against its onset.
+
+Numbers also have a faster way in than Apple's recognizer: `numrec.h`, which
+knows only one to seven, in your voice, and hears them 40-180ms after the
+word ends -- as soon as it can be sure the word is over, which for "six",
+with its "k", is longer than for "two".  What it hears lands as above, from
+the onset its detector found.  Apple's recognizer hearing the
+same word a moment later is ignored: the same word, by where it was said,
+so a second number called straight after still counts.  It needs nothing of
+Apple's, so if speech recognition isn't authorized, or Apple's service
+stops mid-set, numbers go on working and the speech row says "numbers
+only".  Anything it isn't sure of it leaves
+to Apple, whose word lands from the same onset: the detector's utterances
+are kept for that, taken or not.  It only takes a whole word that follows a
+moment of quiet, so "press room two" doesn't count.  Where a word starts
+and ends is where it rises out of the room's sound and falls back: with the
+band playing, the mandolin and drums reach the microphone too, so anything
+less than 20dB above the room's quietest, or 20dB below the word's
+loudest, is taken as the room.  A word too
+long to be a number (1.2 seconds) is left to Apple, still with its own
+onset; Apple's words are only ever set against something said in the last
+two seconds.
+
+It learns your voice from recordings: Speech Recognition > Record Number
+Samples... shows one word at a time in a big window for about four minutes
+-- the numbers, then words it should learn to ignore, then talking, then
+quiet -- and saves the raw microphone and the prompts' timings to
+`~/Library/Application Support/com.jefftk.jammer/numbers/` (`numtrain.h`).
+Every recording there is learned at startup and after each new one; more
+sessions, and ones made with the band playing, make it better.  `make
+numrec-eval && ./numrec-eval` says how well it does on them.  Jammer's output
+says how many numbers it has learned.
+
+And `make liveval && ./liveval` says how well calling numbers works in a
+set: point it at VSL Mixer recordings made with jammer linked, and it plays
+each one's microphone (input 1) back through the fast recognizer and the
+landing rule, as jammer would have heard it, against that recording's own
+pedal beats, and says which beat each call lands on.  Tell it which beats
+you meant the changes for, counting pedal beats from 0 -- every eighth from
+beat 12, or a list -- and it scores each call on time, early or late:
+
+    ./liveval "~/Music/VSL Mixer/2026-11-07 20.04.13=8/12" \
+        "~/Music/VSL Mixer/2026-11-07 21.05.10=20,28,32,36"
+
+Without that, each is set against where it landed live.  It learns the
+model the way jammer does, and takes the detector's parameters
+(`noise_db=15`) and the landing rule's (`lead=1.75`, `conf=4`,
+`chord=4`, `bar=0`...) on the command line, so a change can be tried on every
+recording before it's tried on stage; `-v` lists every call.  Apple's
+recognizer isn't simulated, so a call the fast one left is just reported.
+The top of `liveval.c` has the rest.  The easiest recordings to score are
+ones where the changes come on a schedule -- every eight beats, say --
+with an instrument playing the chords on an input of its own.
+
+It also learns from playing.  Whenever Apple's recognizer and the fast one
+disagree about whether something you said was a number, the audio is kept,
+labeled with what Apple heard, in `numbers/heard/` (`numheard.h`), and
+learned from at every startup along with the recordings.  Apple is usually
+right but not always; each clip's `.tsv` says what both recognizers made of
+it.  The ones where the fast one took a number and Apple didn't agree aren't
+learned until you've said who was right -- so far it's been Apple that was
+wrong -- with Speech Recognition > Review Number Clips..., which plays each
+and asks what you said.  The kept clips are held to
+2GB, oldest going first.
+
+And everything said while it's listening is kept, for working on it later:
+every utterance the fast one judged, agreed on or not, goes to
+`numbers/live/` with a `.tsv` of what each recognizer made of it and where
+the detector put the word -- laid out like the kept clips, so `numrec-eval`
+can be pointed at it, but never learned from.  Held to 4GB.  Jammer's output
+is kept too, in `~/Library/Logs/Jammer/`, one file per launch with every
+line stamped with the time of day, to line up with these and with VSL Mixer
+recordings; held to 500MB.
+
+The review then goes on to anything especially unusual that nobody has
+listened to yet, from the recordings as well as the kept clips: a word that
+sounds clearly more like a different word than like any other recording of
+its own -- a "four" said to the "five" prompt, a cough learned as "three".
+Those are found while you go through the rest, and each plays on its own,
+with what it was learned as and what it sounds like.  What you say it was
+is learned from then on (for a word in a recording, as a `# review` line in
+that recording's `.tsv`); Delete stops it being learned at all.  Either way
+it isn't asked about again.  `./numrec-eval --unusual` lists them all.
+
+From `F3`, `F5` hands the choice back to the feet, and `F9` or `esc` end it;
+`esc` leaves `F8` alone, since commands aren't musical state.
+The words are `speechwords.h` and the chords `nashville_picks_chord`.
+
+## Audio output
 
 The Audio Output menu lists the CoreAudio devices and carries a global volume
 slider on top of the per-voice levels in `voices.h`.  It's for the main
@@ -1202,15 +1213,18 @@ short it still is, to turn the talkbox's amp up and match again.  Each
 match is logged (`talkbox match:`).  The deciding is `talkboxmatch.h`, and
 the measuring is in `talkbox.h`.
 
-Don't set `audio.periods` or `audio.period-size`.  On CoreAudio those make the driver open
-successfully and then never request a sample -- no error, no sound -- and
-which values break is device-dependent.  `$JAMMER_PERIODS` and
+Don't set `audio.periods` or `audio.period-size`.  On CoreAudio those make the
+driver open successfully and then never request a sample -- no error, no sound
+-- and which values break is device-dependent.  `$JAMMER_PERIODS` and
 `$JAMMER_PERIOD_SIZE` exist for experimenting; jammer checks that audio is
 actually flowing after opening a device and falls back to fluidsynth's own
 buffering if it isn't.
 
-### Notes
+## Notes
 
+* A signal that asks jammer to stop -- ctrl-C, `kill`, logging out -- quits
+  it the way the menu does, so a mandolin recording is finished and the
+  audio devices get their sample rates and block sizes back.
 * Keys only register while the jammer window is frontmost.  That's deliberate —
   capturing them system-wide would need Accessibility permission.
 * The F-keys work as plain F1-F12 with a single press, no `fn`.  Jammer flips
@@ -1227,3 +1241,109 @@ buffering if it isn't.
   the foot pedals, `Breath Controller`, and `Piano`/`Roland`/`USB MIDI
   Interface` for the keyboard, falling back to any unrecognized device).
   Plugging something in mid-session re-scans.
+
+## Development
+
+The musical logic is `jammermidilib.h`; `macapi.h` is the synth, the mix and
+the audio devices, with the Mac's own sounds in files of their own
+(`sweeps.h`, `breathperc.h`, `feet.h`, `builds.h`); `jammer-mac.m` is the
+window, the menus and the devices' comings and goings; and the whistle, the
+mandolin, speech and the rest have a header each, named in their sections
+above.
+
+### On a new computer: the P-85 voices
+
+`N` and `M` play captures of my Yamaha P-85's E.Piano 2 and Grand Piano 2
+(with my P-121's Piano variation 1 below B2), and none of it is in git:
+Yamaha allows copies of its sounds for personal use only, so `samples/` is
+gitignored and stays out of `Jammer.app`.  Without them `N` falls back to
+FluidR3's E.Piano and `M` to its Grand Piano, and the startup log says
+nothing about the P-85; with them the log has
+`loaded soundfont .../samples/p85-epiano2/p85-epiano2.sf2` and
+`.../samples/p85-gpiano2/p85-gpiano2.sf2`.
+
+The archives are the `electronic-instruments/yamaha-p85-epiano2` and
+`yamaha-p85-gpiano2` folders in my Google Drive: the recordings (FLAC),
+their measurements and README, and a built soundfont each.  To set up, copy
+the soundfonts into place:
+
+```
+$ mkdir -p samples/p85-epiano2 samples/p85-gpiano2
+$ cp "<Drive>/electronic-instruments/yamaha-p85-epiano2/p85-epiano2.sf2" \
+     samples/p85-epiano2/
+$ cp "<Drive>/electronic-instruments/yamaha-p85-gpiano2/p85-gpiano2.sf2" \
+     samples/p85-gpiano2/p85-gpiano2-p85only.sf2
+$ python3 -m venv /tmp/p85-venv && /tmp/p85-venv/bin/pip install numpy
+$ /tmp/p85-venv/bin/python gp2-hybrid-sf2.py \
+     samples/p85-gpiano2/p85-gpiano2-p85only.sf2 \
+     "<Drive>/electronic-instruments/yamaha-p121-piano-var1/soundfont/p121-piano-var1.sf2" \
+     samples/p85-gpiano2/p85-gpiano2.sf2
+```
+
+That's all jammer needs (20MB and 125MB).  It also finds them via
+`$JAMMER_P85_SOUNDFONT` and `$JAMMER_P85_GP2_SOUNDFONT`, and `Jammer.app`
+looks in `~/code/jammer/samples/`.
+
+To rebuild one -- after changing its builder, say -- copy that whole folder
+(570MB and 420MB) to `samples/p85-epiano2/` or `samples/p85-gpiano2/` and run
+`p85-sf2.py` or `p85-gpiano2-sf2.py`, which need numpy and soundfile (and
+scipy, for `p85-sf2.py`):
+
+```
+$ python3 -m venv /tmp/p85-venv
+$ /tmp/p85-venv/bin/pip install numpy scipy soundfile
+$ /tmp/p85-venv/bin/python p85-sf2.py           # samples/p85-epiano2/p85-epiano2.sf2
+$ /tmp/p85-venv/bin/python p85-gpiano2-sf2.py \
+     --out=samples/p85-gpiano2/p85-gpiano2-p85only.sf2
+```
+
+and then `gp2-hybrid-sf2.py` as above, for Grand Piano 2.
+
+Copy the result back to the Drive folder so the two stay in step.  The
+recordings can't be remade without the P-85 itself: never delete the Drive
+copies.  How they were recorded, and what the voices turned out to be made
+of, is in each archive's README (also `samples/p85-*/README.md`).
+
+### Jammer.app, releases and tests
+
+`make app` instead builds a self-contained `Jammer.app` that carries the
+soundfont and its own copies of libfluidsynth and everything under it, so it
+runs on a Mac without homebrew.
+
+`make dist` builds on that a `Jammer.zip` to hand out: the app signed with a
+Developer ID, notarized and stapled, so it opens on another Mac without
+Gatekeeper refusing it.  It needs a Developer ID Application certificate and
+the notary service's credentials, once; `dist.sh` says how.  It runs on the
+macOS homebrew's libraries were built for and later, on Apple Silicon.  A
+release goes up as `Jammer-<version>.zip` (`CFBundleShortVersionString` in
+`Info.plist`): `scp Jammer.zip ps:jtk/Jammer-1.1.zip`, which serves it at
+https://www.jefftk.com/Jammer-1.1.zip.
+
+`make test-mac` checks the on-screen keyboard against `handle_keypad`: that
+every key is bound to something real, that no two keys collide or overlap, and
+that the lit state follows the configuration.  For the whistle it also checks
+that selecting it actually redirects the shared keys -- and, just as much,
+that leaving it puts them back.  It checks the levels of the kits and pads,
+and it ends by rendering a short made-up recording through the whole rig
+(`test-render.py`, with `--render` below) and comparing each side's level, a
+tenth of a second at a time, against `test-render.golden`: after a change
+that's meant to be heard, `python3 test-render.py --update`.
+
+`make whistlelevels && ./whistlelevels` measures whether the whistle can
+reach the endpoints it plays beside, the way `kitlevels` does for the drum
+kits.  See below: the answer turns on the microphone, not on any volume
+control.
+
+**Levels are perceived loudness at stage volume** (`loudness.h`): the ISO
+226:2003 equal-loudness contour at 90 phon, the ear at a loud PA.  Every
+levelling tool goes by it -- `kitlevels`, `pads`, `whistlelevels`,
+`voicefx-levels`, `audition` -- and each checks it against the standard's
+own table before trusting a number.  They used to go by A-weighting, which is
+the ear at a quiet 40 phon, where bass is heard much less: 23dB down at 75Hz,
+against 12dB at stage volume.  Levelled that way, anything mostly bass came
+out about 10dB louder than it measured.  Moving over moved some levels:
+the deep kicks (the 808s, Room 2) down 2-4dB and the thin ones (Synth,
+Bongos, Blocks) up, most of the pads 1-3dB down, the vocal-effect basses
+into line.  The kit sounds set by ear (the 808s' hats, the 808 B and Room 6
+kicks) kept the sound the ear gave them, and their offsets in `kitlevels.c`
+now say what that measures.

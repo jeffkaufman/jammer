@@ -69,7 +69,7 @@ static bool global_flag(int flag) {
 //
 // Which keys those are:
 //
-//   voice keys     the twelve in WHISTLE_VOICES; B does nothing
+//   voice keys     the ones in WHISTLE_VOICES
 //   J K L          the vocoder and the vocal effects beside it (voicefx.h)
 //   F2             which input the vocal effects hear, with a second one
 //   ] and \\        octave, within the engine's +/-3
@@ -120,7 +120,7 @@ static bool whistle_key(const Key* key, bool selecting) {
   if (!whistle_selected) return false;
 
   if (key->group == GROUP_VOICE) {
-    // -1 for the three voice keys the whistle doesn't use.  Swallowed either
+    // -1 for any voice key the whistle doesn't use.  Swallowed either
     // way: falling through would pick a melodic voice for whichever endpoint
     // happened to be selected last.
     whistle_set_voice(whistle_voice_for_note(key->note));

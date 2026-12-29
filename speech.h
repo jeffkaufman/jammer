@@ -12,7 +12,7 @@
 // Apple's speech recognizer, on the device, listening to the same microphone
 // as the whistle rather than the system's default input:
 //
-//   whistle_capture -> whistle_input_tap -> speech ring -> 50ms timer ->
+//   whistle_capture -> whistle_input_tap -> speech ring -> 10ms timer ->
 //     SFSpeechAudioBufferRecognitionRequest -> result handler -> the lock
 //
 // It's given a dictionary two ways: a custom language model built from every
@@ -55,7 +55,7 @@
 // The ring
 //
 // The microphone's own thread writes, speech_queue reads.  Five seconds at
-// 48kHz, which is far more than a 50ms timer ever lets build up; if it does
+// 48kHz, which is far more than a 10ms timer ever lets build up; if it does
 // fill, the newest audio is dropped rather than blocking a realtime thread.
 // ---------------------------------------------------------------------------
 
