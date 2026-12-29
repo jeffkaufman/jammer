@@ -1860,16 +1860,27 @@ static void flash_from_speech(int key) {
   // escape reach us instead of moving focus or closing the window.
   [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
                                         handler:^NSEvent*(NSEvent* event) {
-    if (event.modifierFlags & (NSEventModifierFlagCommand |
-                               NSEventModifierFlagControl)) {
-      return event;  // leave cmd-Q and friends alone
-    }
-    // The review window answers with number keys of its own.
-    if (event.window && event.window == self.numberReview.window) {
+    // An alert's escape and return are the alert's, and the review window
+    // answers with number keys of its own.
+    if (NSApp.modalWindow ||
+        (event.window && event.window == self.numberReview.window)) {
       return event;
     }
+    if (event.modifierFlags & (NSEventModifierFlagCommand |
+                               NSEventModifierFlagControl)) {
+      // Not cmd-Q: Q is the jaw harp, right beside cmd, and a slip there
+      // would end the set.  Quit from the menu, or close the window.
+      if ((event.modifierFlags & NSEventModifierFlagCommand) &&
+          event.keyCode == kVK_ANSI_Q) {
+        return nil;
+      }
+      return event;
+    }
+    // A key held down is one strike, not one and then twenty more a second.
+    if (event.isARepeat) return nil;
     int index = [self.view indexForVirtualKeyCode:event.keyCode];
-    if (index < 0) return event;
+    // A key that does nothing does nothing: passed on, AppKit would beep.
+    if (index < 0) return nil;
     BOOL selecting = (event.modifierFlags & NSEventModifierFlagShift) != 0;
     [self.view strikeKeyAtIndex:index selecting:selecting];
     return nil;
@@ -3155,7 +3166,7 @@ static void setup_menu(JammerAppDelegate* delegate) {
   NSMenu* app_menu = [NSMenu new];
   [app_menu addItemWithTitle:@"Quit jammer"
                       action:@selector(terminate:)
-               keyEquivalent:@"q"];
+               keyEquivalent:@""];  // no cmd-Q: see the key monitor
   app_item.submenu = app_menu;
 
   NSMenuItem* audio_item = [NSMenuItem new];
