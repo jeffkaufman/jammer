@@ -200,7 +200,8 @@ whistlelevels: whistlelevels.c loudness.h jammermidilib.h voices.h common.h \
 .PHONY: soundfont run-mac app dist clean-mac test-mac
 
 test-mac: test-keypad.c test-startup.c kitlevels.c loudness.h \
-          $(MAC_SRCS) keypad.h $(WHISTLE_OBJS)
+          $(MAC_SRCS) keypad.h $(WHISTLE_OBJS) jammer-mac test-render.py \
+          test-render.golden
 	clang test-keypad.c $(WHISTLE_OBJS) -o /tmp/jammer-test-keypad \
 	  -I$(FLUIDSYNTH)/include -L$(FLUIDSYNTH)/lib -lfluidsynth \
 	  -I$(WHISTLE_DIR) \
@@ -213,3 +214,4 @@ test-mac: test-keypad.c test-startup.c kitlevels.c loudness.h \
 	./kitlevels --check
 	$(MAKE) pads
 	./pads --check
+	python3 test-render.py

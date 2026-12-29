@@ -3492,10 +3492,21 @@ int main(int argc, const char** argv) {
              "Run `make soundfont`, or set $JAMMER_SOUNDFONT.\n");
       return 1;
     }
-    load_settings();
+    // --render ... --defaults renders with every setting as it starts
+    // rather than as it's saved on this Mac, for a render that's the same
+    // anywhere (test-render.py).
     if (argc > 1 && strcmp(argv[1], "--render") == 0) {
-      return render_main(argc, argv, soundfont);
+      const char* args[argc];
+      int n = 0;
+      bool defaults = false;
+      for (int i = 0; i < argc; i++) {
+        if (strcmp(argv[i], "--defaults") == 0) defaults = true;
+        else args[n++] = argv[i];
+      }
+      if (!defaults) load_settings();
+      return render_main(n, args, soundfont);
     }
+    load_settings();
     log_start();
     ensure_microphone_access();
 

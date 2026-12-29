@@ -3,7 +3,7 @@
 
 // Playing a recording back through jammer, for new audio.
 //
-//   jammer-mac --render FOLDER [--midi FILE] [--out FOLDER]
+//   jammer-mac --render FOLDER [--midi FILE] [--out FOLDER] [--defaults]
 //
 // FOLDER is one of VSL Mixer's recordings made with Jammer linked: it has
 // what came in on the 1818's inputs 1 and 2 ("09 In 1 (jack).wav", "10 In 2
@@ -21,7 +21,8 @@
 // tick thread would; and each message handled the way it would have been
 // when it arrived.  All on a simulated clock (macapi.h's now()), so that
 // everything that keeps time keeps the recording's.  Levels, gates and the
-// rest come from jammer's saved settings, as they are now.
+// rest come from jammer's saved settings, as they are now -- or with
+// --defaults, as they start, which is what test-render.py renders with.
 //
 // Each MIDI track is taken for the device it's named after, by the same
 // rules connect_midi_sources() uses, so keep the tracks apart and keep their
@@ -432,7 +433,7 @@ static void render_advance(uint64_t t) {
 
 static void render_usage(void) {
   printf("usage: jammer-mac --render RECORDING_FOLDER [--midi FILE.mid] "
-         "[--out FOLDER]\n");
+         "[--out FOLDER] [--defaults]\n");
 }
 
 static int render_main(int argc, const char** argv, const char* soundfont) {
