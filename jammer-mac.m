@@ -3195,6 +3195,13 @@ static NSURL* mando_recordings_dir(void) {
 
 @end
 
+// SIGTERM, ctrl-C and the like (fkeys.h) quit the way the menu does, so
+// applicationWillTerminate runs: a mandolin recording is finished, and the
+// audio devices get their rates and block sizes back.  Main thread.
+static void quit_for_signal(void) {
+  [NSApp terminate:nil];
+}
+
 static void setup_menu(JammerAppDelegate* delegate) {
   NSMenu* menubar = [NSMenu new];
   NSApp.mainMenu = menubar;
@@ -3550,6 +3557,7 @@ int main(int argc, const char** argv) {
     UNLOCK();
 
     start_tick_thread();
+    fkeys_quit_hook = quit_for_signal;
     fkeys_install_restore_handlers();
 
     [NSApplication sharedApplication];

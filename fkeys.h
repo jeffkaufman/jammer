@@ -114,6 +114,10 @@ static void fkeys_grab(void) {
   fkeys_held = true;
 }
 
+// How the app quits when it's asked nicely: its whole teardown, ending in
+// exit.  NULL for the F-keys alone.
+static void (*fkeys_quit_hook)(void) = NULL;
+
 // If we die without running our normal teardown the setting would be left
 // flipped, so cover the ways we might go.
 static void fkeys_install_restore_handlers(void) {
@@ -129,12 +133,23 @@ static void fkeys_install_restore_handlers(void) {
   static dispatch_source_t fkeys_signal_sources[4];
   for (int i = 0; i < n_graceful; i++) {
     int sig = graceful[i];
+    // Not on the main queue: a main thread that's stuck is just when a
+    // signal has to work.
     dispatch_source_t source = dispatch_source_create(
-        DISPATCH_SOURCE_TYPE_SIGNAL, sig, 0, dispatch_get_main_queue());
+        DISPATCH_SOURCE_TYPE_SIGNAL, sig, 0,
+        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
     if (!source) continue;  // keep the default disposition rather than ignore
     dispatch_source_set_event_handler(source, ^{
+      // The app's own way out, if it has one, so everything it puts back is
+      // put back -- the audio devices, a recording's header -- and if that
+      // hasn't got us out in a few seconds, the main thread isn't
+      // listening: put the keys back and go.
+      if (fkeys_quit_hook) {
+        dispatch_async(dispatch_get_main_queue(), ^{ fkeys_quit_hook(); });
+        sleep(5);
+      }
       fkeys_release();
-      exit(128 + sig);
+      _exit(128 + sig);
     });
     dispatch_resume(source);
     fkeys_signal_sources[i] = source;
