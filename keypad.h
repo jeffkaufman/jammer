@@ -251,6 +251,15 @@ static bool jawharp_key_is_dead(const Key* key) {
     jawharp_voice_for_note(key->note) < 0;
 }
 
+// Nor do the voice keys the Keyboard goes without, while it's selected.
+// Caller must hold the lock.
+static bool keyboard_key_is_dead(const Key* key) {
+  return !instrument_selected() &&
+    c->selected_endpoint == ENDPOINT_KEYBOARD &&
+    key->group == GROUP_VOICE && key->label &&
+    !keyboard_has_voice_key(key->note);
+}
+
 // A voice key with no pad on it does nothing while a drone is selected.
 // Caller must hold the lock.
 static bool drone_key_is_dead(const Key* key) {
@@ -316,7 +325,7 @@ static bool endpoint_key_is_dead(const Key* key) {
 static bool key_is_dead(const Key* key) {
   return whistle_key_is_dead(key) || mando_key_is_dead(key) ||
     drone_key_is_dead(key) || jawharp_key_is_dead(key) ||
-    endpoint_key_is_dead(key);
+    keyboard_key_is_dead(key) || endpoint_key_is_dead(key);
 }
 
 // Told of every strike, however it came -- typed, clicked or spoken -- so it

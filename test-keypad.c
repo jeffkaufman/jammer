@@ -5297,6 +5297,40 @@ static void test_keyboard() {
   CHECK(c->selected_endpoint == ENDPOINT_KEYBOARD &&
         c->voices[ENDPOINT_KEYBOARD] == VOICE_P85_EPIANO2,
         "shift-7 then N should put the Keyboard on E.Piano 2");
+  // The voices that don't suit a piano aren't on it: their keys do nothing,
+  // and draw dead.
+  const char* cut[] = {"A", "S", "D", "G", "Z", "X", "V", "B"};
+  for (int i = 0; i < 8; i++) {
+    press(cut[i]);
+    CHECK(c->voices[ENDPOINT_KEYBOARD] == VOICE_P85_EPIANO2 &&
+          key_is_dead(key_for_cap(cut[i])),
+          "%s should be empty on the Keyboard", cut[i]);
+  }
+  // The ones it keeps, with Drawbar and E. Piano turned down.
+  const struct { const char* cap; int program, volume; } KEPT[] = {
+    {"F", 16, 79}, {"H", 18, 54}, {"C", 4, 79},
+    {"M", VOICE_P85_GPIANO2, 86}, {"N", VOICE_P85_EPIANO2, 86},
+  };
+  for (int i = 0; i < 5; i++) {
+    n_tapped = 0;
+    press(KEPT[i].cap);
+    int volume = -1;
+    for (int j = 0; j < n_tapped; j++) {
+      if (tapped[j].action == MIDI_CC && tapped[j].note == CC_07 &&
+          tapped[j].channel == ENDPOINT_KEYBOARD) {
+        volume = tapped[j].velocity;
+      }
+    }
+    CHECK(c->voices[ENDPOINT_KEYBOARD] == KEPT[i].program &&
+          lit(KEPT[i].cap) && !key_is_dead(key_for_cap(KEPT[i].cap)) &&
+          volume == KEPT[i].volume,
+          "%s on the Keyboard should be voice %d at %d, not %d at %d",
+          KEPT[i].cap, KEPT[i].program, KEPT[i].volume,
+          c->voices[ENDPOINT_KEYBOARD], volume);
+  }
+  select_ep("U");
+  CHECK(!key_is_dead(key_for_cap("A")), "Overlay should still have A");
+  strike("7", true);
   press("7");
   n_tapped = 0;
   handle_piano(MIDI_ON, 72, 33);

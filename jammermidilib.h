@@ -593,6 +593,16 @@ static bool is_voice_key(int note) {
   return false;
 }
 
+// The voice keys the Keyboard has: just the ones that suit a piano.  Drawbar,
+// Rock Organ, E. Piano and the P-85's two.
+static bool keyboard_has_voice_key(int note) {
+  switch (note) {
+  case 'F': case 'H': case 'C': case 'N': case 'M':
+    return true;
+  }
+  return false;
+}
+
 // The voice keys N and M are the P-85's E.Piano 2 and Grand Piano 2
 // (VOICE_P85_EPIANO2 and VOICE_P85_GPIANO2, in common.h).
 #define P85_LABEL "P85\nEP2"
@@ -2691,6 +2701,12 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
       return;
     }
     if (is_voice_key(note_in)) return;
+  }
+  // The Keyboard has only some of the usual voices, and its other voice keys
+  // do nothing.
+  if (c->selected_endpoint == ENDPOINT_KEYBOARD && is_voice_key(note_in) &&
+      !keyboard_has_voice_key(note_in)) {
+    return;
   }
 
   switch (note_in) {

@@ -117,6 +117,12 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
     // 2dB under where the P-85's voices sit as overlays, by ear, as the
     // piano itself: channel volume is 40dB a decade, so 97 to 86.
     volume -= 11;
+    // And these further under the P-85's, by ear.
+    if (voice == 16) {
+      volume -= 20;  // Drawbar: 4dB, 99 to 79
+    } else if (voice == 4) {
+      volume -= 32;  // FluidR3's E.Piano: 6dB, 111 to 79
+    }
   }
 
 

@@ -556,7 +556,9 @@ supplies.  Every note the piano plays, as hard as it's struck (VEL is on
 from the start), on the P-85's Grand Piano 2; shift-`7` and `N` puts it on
 E.Piano 2, and `M` back ([the P-85's voices](#the-p-85s-voices)).  It's 2dB
 under where those voices sit on the other endpoints, and the piano's sustain
-pedal is its.
+pedal is its.  The other voices it has are Drawbar `F`, Rock Organ `H` and
+E. Piano `C`, with Drawbar 4dB and E. Piano 6dB lower than the usual levels
+would put them; the rest of the voice keys are empty.
 
 It's an endpoint like the others -- toggled, shift-selected, `-`/`=` for
 its volume -- but with a stem of its own, the keys' ([Audio
