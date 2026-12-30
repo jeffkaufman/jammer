@@ -260,17 +260,17 @@ static int whistle_high_note;    // MIDI note: the highest
 // belongs with the gate and the level in the menu, not on a key.
 static bool whistle_passthrough;
 
-// The whistle's own master level, beside fluidsynth's in the Audio Output
-// menu rather than folded into it: this is a second synthesis engine, and the
-// balance between the two is a thing you set once and then leave alone while
-// the global volume moves.
-#define MAX_WHISTLE_GAIN 2.0
-static double whistle_gain = 1.0;
+// The whistle's own master level, apart from fluidsynth's global volume:
+// this is a second synthesis engine, and the balance between the two is a
+// thing you set once and then leave alone while the global volume moves.
+// Set by ear, on a slider in the Whistle menu until the sources' trims
+// (mixsources.h) made that one too many: this is where it was left.
+static const double whistle_gain = 1.13;
 
-// And the vocal effects', the vocoder's and the rest, in the Vocal FX menu:
-// they're a different kind of sound from the whistle's voices, and sit
-// against the rig at a level of their own.
-static double vocoder_gain = 1.0;
+// And the vocal effects', the vocoder's and the rest: they're a different
+// kind of sound from the whistle's voices, and sit against the rig at a
+// level of their own.  Likewise, from the Vocal FX menu.
+static const double vocoder_gain = 0.60;
 
 // Where the volume knob sits when nothing has moved it, so that VOL-/VOL+ can
 // light up the way the endpoint volume keys do -- lit means "moved".
@@ -378,13 +378,6 @@ static bool whistle_voice_sounds(int index) {
   if (whistle_voice_muted) return false;
   int own = WHISTLE_VOICES[index].own;
   return own != WHISTLE_BREATH_WHISTLE;
-}
-
-// The level the status row shows for what's sounding: the whistle's, or the
-// vocoder's when it's all there is.  Caller must hold the lock.
-static double whistle_current_gain(void) {
-  return whistle_fx && !whistle_passthrough &&
-    !whistle_voice_sounds(whistle_voice) ? vocoder_gain : whistle_gain;
 }
 
 static void whistle_publish(void) {

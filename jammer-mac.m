@@ -172,7 +172,6 @@ typedef struct {
   bool whistle_voice_muted;
   int whistle_octave;
   int whistle_volume;
-  double whistle_gain;
   float whistle_level;
   float whistle_freq;
   bool whistle_voiced;
@@ -279,7 +278,6 @@ static void take_snapshot(Snapshot* s) {
   s->whistle_voice_muted = whistle_voice_muted;
   s->whistle_octave = whistle_octave;
   s->whistle_volume = whistle_volume;
-  s->whistle_gain = whistle_current_gain();
   // Peak-hold for a second and a half.  The audio thread reports the loudest
   // it heard since the last read, which at 60Hz is a 16ms window: read raw it
   // flickers far too fast to set the full-blow knob against, and it drops to
@@ -1262,8 +1260,7 @@ static CGFloat text_width(NSString* s, NSFont* font) {
     snprintf(heard, sizeof(heard), "%s%d", note_str(midi), midi / 12 - 1);
   }
   [text appendFormat:@"   %-4s", heard];
-  [text appendFormat:@"   ♪ %s  vol %3d%%", snapshot.whistle_device,
-        (int)(snapshot.whistle_gain * 100 + 0.5)];
+  [text appendFormat:@"   ♪ %s", snapshot.whistle_device];
   // What the whistle adds on top of fluidsynth's own output latency.
   [text appendFormat:@"  +%5.1fms", snapshot.whistle_latency_ms];
   if (snapshot.whistle_dropouts > 0) {
@@ -1840,10 +1837,6 @@ static void flash_from_speech(int key) {
 @property(strong) NSMenu* rigMenu;
 @property(strong) NSMenuItem* volumeItem;
 @property(strong) NSSlider* volumeSlider;
-@property(strong) NSMenuItem* altVolumeItem;
-@property(strong) NSSlider* altVolumeSlider;
-@property(strong) NSMenuItem* mandoVolumeItem;
-@property(strong) NSMenuItem* drumVolumeItem;
 @property(strong) NSMenuItem* talkboxSendLeftItem;
 @property(strong) NSMenuItem* talkboxSendRightItem;
 @property(strong) NSMenuItem* talkboxReturnItem;
@@ -1851,17 +1844,11 @@ static void flash_from_speech(int key) {
 @property(strong) NSTimer* talkboxMatchTimer;
 @property(assign) double talkboxMatchStarted;
 @property(assign) BOOL talkboxMatchRestoreTB;
-@property(strong) NSSlider* drumVolumeSlider;
-@property(strong) NSSlider* mandoVolumeSlider;
 @property(strong) NSMenu* whistleMenu;
 @property(strong) NSMenu* speechMenu;
 @property(strong) NSTextField* speechGateCaption;
 @property(strong) NtWindowController* numberSamples;
 @property(strong) NhReviewController* numberReview;
-@property(strong) NSMenuItem* whistleVolumeItem;
-@property(strong) NSSlider* whistleVolumeSlider;
-@property(strong) NSMenuItem* vocoderVolumeItem;
-@property(strong) NSSlider* vocoderVolumeSlider;
 @property(strong) NSMenu* fxMenu;
 @property(strong) NSTextField* fxGateCaption;
 @property(strong) NSTextField* mandoGateCaption;
@@ -2349,67 +2336,6 @@ static void load_source_trims(void) {
   return self.volumeItem;
 }
 
-// The main output's right side, the drum's and the mandolin's, relative to
-// the global volume: matched to the mandolin, which it doesn't move.
-- (void)altVolumeChanged:(NSSlider*)slider {
-  set_alt_channel_gain(slider.doubleValue);
-  [NSUserDefaults.standardUserDefaults setDouble:slider.doubleValue
-                                          forKey:@"altChannelGain"];
-}
-
-- (NSMenuItem*)altVolumeMenuItem {
-  if (self.altVolumeItem) return self.altVolumeItem;
-  NSSlider* slider = nil;
-  self.altVolumeItem =
-    [self sliderMenuItem:@"Right channel volume"
-                   value:alt_channel_volume
-                     max:MAX_ALT_CHANNEL_GAIN
-                  action:@selector(altVolumeChanged:)
-                  slider:&slider];
-  self.altVolumeSlider = slider;
-  return self.altVolumeItem;
-}
-
-// The mandolin's, all of it: see mando_gain.
-- (void)mandoVolumeChanged:(NSSlider*)slider {
-  set_mando_gain(slider.doubleValue);
-  [NSUserDefaults.standardUserDefaults setDouble:slider.doubleValue
-                                          forKey:@"mandoVolume"];
-}
-
-- (NSMenuItem*)mandoVolumeMenuItem {
-  if (self.mandoVolumeItem) return self.mandoVolumeItem;
-  NSSlider* slider = nil;
-  self.mandoVolumeItem =
-    [self sliderMenuItem:@"Mandolin volume"
-                   value:mando_volume
-                     max:MAX_MANDO_GAIN
-                  action:@selector(mandoVolumeChanged:)
-                  slider:&slider];
-  self.mandoVolumeSlider = slider;
-  return self.mandoVolumeItem;
-}
-
-// The drum's, all of it: see drum_gain.
-- (void)drumVolumeChanged:(NSSlider*)slider {
-  set_drum_gain(slider.doubleValue);
-  [NSUserDefaults.standardUserDefaults setDouble:slider.doubleValue
-                                          forKey:@"drumVolume"];
-}
-
-- (NSMenuItem*)drumVolumeMenuItem {
-  if (self.drumVolumeItem) return self.drumVolumeItem;
-  NSSlider* slider = nil;
-  self.drumVolumeItem =
-    [self sliderMenuItem:@"Drum volume"
-                   value:drum_gain
-                     max:MAX_DRUM_GAIN
-                  action:@selector(drumVolumeChanged:)
-                  slider:&slider];
-  self.drumVolumeSlider = slider;
-  return self.drumVolumeItem;
-}
-
 // The talkbox's: which device it plays out of, how much of each side TB
 // sends it, and how loud what comes back through the microphone is.  All
 // remembered.
@@ -2519,9 +2445,6 @@ static void load_source_trims(void) {
   [menu addItem:[NSMenuItem separatorItem]];
   self.volumeSlider.doubleValue = synth_gain;  // in case it changed elsewhere
   [menu addItem:[self volumeMenuItem]];
-  [menu addItem:[self altVolumeMenuItem]];
-  [menu addItem:[self mandoVolumeMenuItem]];
-  [menu addItem:[self drumVolumeMenuItem]];
 
   [menu addItem:[NSMenuItem separatorItem]];
   [menu addItem:[self talkboxMenuItem]];
@@ -2810,19 +2733,6 @@ static void load_source_trims(void) {
   [self rebuildWhistleMenu];
 }
 
-// Deliberately not folded into the global volume: this is a second synthesis
-// engine, and the balance between it and fluidsynth is something you set once
-// and then leave alone while the global knob moves the whole rig.
-- (void)whistleVolumeChanged:(NSSlider*)slider {
-  LOCK();
-  whistle_gain = slider.doubleValue;
-  whistle_publish();
-  UNLOCK();
-  [NSUserDefaults.standardUserDefaults setDouble:whistle_gain
-                                          forKey:@"whistleGain"];
-  [self.view setNeedsDisplay:YES];
-}
-
 // A slider with a caption over it, as a menu item.
 - (NSMenuItem*)sliderMenuItem:(NSString*)title
                         value:(double)value
@@ -2851,46 +2761,6 @@ static void load_source_trims(void) {
   return item;
 }
 
-- (NSMenuItem*)whistleVolumeMenuItem {
-  if (self.whistleVolumeItem) return self.whistleVolumeItem;
-  NSSlider* slider = nil;
-  self.whistleVolumeItem =
-    [self sliderMenuItem:@"Whistle volume"
-                   value:whistle_gain
-                     max:MAX_WHISTLE_GAIN
-                  action:@selector(whistleVolumeChanged:)
-                  slider:&slider];
-  self.whistleVolumeSlider = slider;
-  return self.whistleVolumeItem;
-}
-
-// The vocoder's, separately: see vocoder_gain.
-- (void)vocoderVolumeChanged:(NSSlider*)slider {
-  LOCK();
-  vocoder_gain = slider.doubleValue;
-  whistle_publish();
-  UNLOCK();
-  [NSUserDefaults.standardUserDefaults setDouble:vocoder_gain
-                                          forKey:@"vocoderGain"];
-  [self.view setNeedsDisplay:YES];
-}
-
-- (NSMenuItem*)vocoderVolumeMenuItem {
-  if (self.vocoderVolumeItem) return self.vocoderVolumeItem;
-  NSSlider* slider = nil;
-  self.vocoderVolumeItem =
-    [self sliderMenuItem:@"Vocal FX volume"
-                   value:vocoder_gain
-                     max:MAX_WHISTLE_GAIN
-                  action:@selector(vocoderVolumeChanged:)
-                  slider:&slider];
-  self.vocoderVolumeSlider = slider;
-  return self.vocoderVolumeItem;
-}
-
-// The Speech Recognition menu: the gate in front of the recognizer.  A slider
-// rather than a 0-9 knob because it's a level to match to a microphone, set
-// against the meter on the speech row.
 - (void)speechGateChanged:(NSSlider*)slider {
   double db = round(slider.doubleValue);
   LOCK();
@@ -3132,10 +3002,6 @@ static void load_source_trims(void) {
   raw.target = self;
   raw.state = whistle_passthrough ? NSControlStateValueOn
                                   : NSControlStateValueOff;
-
-  [menu addItem:[NSMenuItem separatorItem]];
-  self.whistleVolumeSlider.doubleValue = whistle_gain;
-  [menu addItem:[self whistleVolumeMenuItem]];
 }
 
 // ---------------------------------------------------------------------------
@@ -3339,10 +3205,6 @@ static NSURL* mando_recordings_dir(void) {
            action:nil keyEquivalent:@""];
   note.enabled = NO;
   [menu addItem:note];
-
-  [menu addItem:[NSMenuItem separatorItem]];
-  self.vocoderVolumeSlider.doubleValue = vocoder_gain;
-  [menu addItem:[self vocoderVolumeMenuItem]];
 }
 
 // Jammer only reads the keyboard while it's frontmost, so that's exactly how
@@ -3464,15 +3326,6 @@ static void load_settings(void) {
   NSNumber* saved_gain =
     [NSUserDefaults.standardUserDefaults objectForKey:@"synthGain"];
   if (saved_gain) synth_gain = saved_gain.doubleValue;
-  NSNumber* saved_alt_gain =
-    [NSUserDefaults.standardUserDefaults objectForKey:@"altChannelGain"];
-  if (saved_alt_gain) set_alt_channel_gain(saved_alt_gain.doubleValue);
-  NSNumber* saved_mando_gain =
-    [NSUserDefaults.standardUserDefaults objectForKey:@"mandoVolume"];
-  if (saved_mando_gain) set_mando_gain(saved_mando_gain.doubleValue);
-  NSNumber* saved_drum_gain =
-    [NSUserDefaults.standardUserDefaults objectForKey:@"drumVolume"];
-  if (saved_drum_gain) set_drum_gain(saved_drum_gain.doubleValue);
   NSNumber* saved_send_left =
     [NSUserDefaults.standardUserDefaults objectForKey:@"talkboxSendLeft"];
   if (saved_send_left) set_talkbox_send(0, saved_send_left.doubleValue);
@@ -3526,12 +3379,6 @@ static void load_settings(void) {
   }
   if ([defaults objectForKey:@"whistleHighNote"]) {
     whistle_high_note = (int)[defaults integerForKey:@"whistleHighNote"];
-  }
-  if ([defaults objectForKey:@"whistleGain"]) {
-    whistle_gain = [defaults doubleForKey:@"whistleGain"];
-  }
-  if ([defaults objectForKey:@"vocoderGain"]) {
-    vocoder_gain = [defaults doubleForKey:@"vocoderGain"];
   }
 
 }

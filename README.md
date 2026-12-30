@@ -457,7 +457,7 @@ quietest the microphone has been in the last 20 seconds -- keeps the band in
 the microphone from droning the chord, without taking a long held note for the
 room.  The level goes as the square root of the input, so it sits against the
 foot bass at about +2 to +12dB across a 10x range of input, and it has its own
-volume slider in the Vocal FX menu, apart from the whistle's. It's a layer
+level, apart from the whistle's (`vocoder_gain`). It's a layer
 rather than a voice: `J` switches it on and off over whichever whistle voice is
 playing, and the two sound together -- or, over a breath voice, the vocoder
 sounds while the breath voice breathes.  The lit voice key again, while the
@@ -492,7 +492,7 @@ no pitch, a consonant or a breath, the sub holds the last for 60ms and then
 fades, while the shifted voice carries on.
 
 They share the Vocoder's gate, so the band in the microphone doesn't reach the
-PA through them, its volume slider and the whistle's volume keys, and a gain
+PA through them, its level and the whistle's volume keys, and a gain
 that meets the microphone halfway, as it does.  They're all on the
 **synths' stem** ([Audio output](#audio-output)), whichever voice the
 whistle is on.  `make voicefx-levels && ./voicefx-levels` plays the
@@ -782,11 +782,12 @@ full-blow level (set it a bit above the level the status row shows while you
 whistle hard), and the range of notes to believe.  Plus "Raw input", which
 passes the microphone straight through for checking that it's live at all.
 
-The whistle's volume is **separate from the global one**, deliberately: it's a
-second synthesis engine, and the balance between it and fluidsynth is
-something you set once against a rig and then leave alone while the global
-knob moves everything.  `-`/`=` are the per-instrument trim on top of it, the
-same way the endpoint volume keys sit on top of the global slider.
+The whistle's level is **separate from the global volume**, deliberately:
+it's a second synthesis engine, and the balance between it and fluidsynth is
+something set once (`whistle_gain`) and then left alone while the global knob
+moves everything fluidsynth plays.  `-`/`=` are the per-instrument trim on
+top of it, the same way the endpoint volume keys sit on top of the global
+slider.
 
 That trim starts at the **top** of the engine's 0-9 knob rather than the
 middle, which is the opposite of what whistle-synth's own app does.  There the
@@ -1110,13 +1111,14 @@ The words are `speechwords.h` and the chords `nashville_picks_chord`.
 The Audio Output menu lists the CoreAudio devices and carries a global volume
 slider on top of the per-voice levels in `voices.h`.  It's for the main
 output only: the talkbox's device is heard only through the microphone, so
-the slider leaves what's sent there alone.  Under it, "Right
-channel volume" sets the drums' stem as a proportion of the global volume,
-for matching it by ear to the mandolin, which isn't moved by it and which
-it shares the right of a two-output device with.  Under that, "Mandolin
-volume" is the mandolin's own, it and its voices together, from silent to
-double of where it starts, which is about 5dB over the input.  All four are
-remembered across launches.
+the slider leaves what's sent there alone.  It's remembered across launches.
+
+That's the only volume in the menus.  There used to be more -- the right
+channel's, the mandolin's, the drum's, the whistle's and the vocal effects'
+-- each set once by ear.  Where they were left is now what the rig starts
+from (`DRUMS_STEM_LEVEL` and `DRUM_LEVEL` in `macapi.h`, `MANDO_GAIN` in
+`mandolin.h`, `whistle_gain` and `vocoder_gain` in `whistle.h`), and from
+there it's the sources' trims, below, and VSL Mixer's faders.
 
 **The stems.**  Everything is mixed onto one of five mono stems, by what a
 sound person would want a fader for (`endpoint_stem` in `macapi.h`):

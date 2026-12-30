@@ -1421,16 +1421,14 @@ static void test_mandolin_sound() {
   whistle_fx_gate_db = VFX_GATE_DEFAULT_DB;
   mando_set_gate(VFX_GATE_DEFAULT_DB);
 
-  // Its volume: all of it, the mandolin and its voices, wherever they go.
+  // Its level: all of it, the mandolin and its voices, wherever they go.
   mando_prepare(48000);
   mando_voices = MANDO_BIT(MANDO_VOCODER);
   mando_publish();
-  set_mando_gain(0.5);
+  atomic_store(&mando_gain, 0.5f * MANDO_GAIN);
   mando_run(330, 0.2, 24000, true);  // checks both sides are halved
   CHECK(mando_left_peak > 0.01, "halved, the voices should still be heard");
-  set_mando_gain(1);
-  CHECK(atomic_load(&mando_gain) == MANDO_GAIN_UNIT,
-        "the slider's middle should be where it was set by ear");
+  atomic_store(&mando_gain, MANDO_GAIN);
 
   mando_on = false;
   mando_publish();
@@ -1657,7 +1655,6 @@ static void test_mandolin_effects() {
   mando_voices = MANDO_BIT(MANDO_DRIVE) | MANDO_BIT(MANDO_BOOST) |
                  MANDO_BIT(MANDO_DRONE);
   mando_publish();
-  set_mando_gain(MAX_MANDO_GAIN);
   atomic_store(&audio_breath, BREATH_FULL);
   for (int nout = 2; nout <= 4; nout += 2) {
     float limit_peak = 0, limit_in = 0;
@@ -1690,7 +1687,6 @@ static void test_mandolin_effects() {
           limit_peak, limit_in);
   }
   memset(out_limiter, 0, sizeof(out_limiter));
-  set_mando_gain(1);
   atomic_store(&audio_breath, 0);
 
   // The Leslie: flat out without Breath FX; with it, the breath its motor,
@@ -4861,12 +4857,6 @@ static void test_feet_sound() {
         thump_high);
   CHECK(board_after < 0.15, "the board shouldn't ring on (%.3f)",
         board_after);
-  // The Audio Output menu's drum volume reaches them.
-  set_drum_gain(0);
-  double muted = feet_render(FEET_THUMP, 0, &board_low, &board_high,
-                             &board_after);
-  set_drum_gain(1);
-  CHECK(muted == 0, "drum volume at 0 should silence the Feet (%.5f)", muted);
   // The Bare Feet: each of them louder the harder, and past the takes too,
   // either way; the kick the deepest; the snare brighter hit firmly than
   // softly; and a firm kick about as loud as the Feet's firm thump.

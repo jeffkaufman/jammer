@@ -380,28 +380,17 @@ static void kit_gain_set(double gain) {
   atomic_store_explicit(&kit_gain_target, (float)gain, memory_order_relaxed);
 }
 
-// The Audio Output menu's drum volume: everything the drum plays -- its
-// kit, the kicks, the Grid Hat and the Feet -- on top of the global volume,
-// the drum's -/+ and the rest.  Remembered, like the others.  Halfway, 1,
-// is DRUM_GAIN_UNITY: where it was set by ear on 2026-10-11, at the top of
-// the slider's old range.  drum_gain is the slider's; drum_level what's heard.
-#define MAX_DRUM_GAIN 2.0
-#define DRUM_GAIN_UNITY 3.644
-static _Atomic float drum_gain = 1.0f;
-static _Atomic float drum_level = (float)DRUM_GAIN_UNITY;
-
-void set_drum_gain(double gain) {
-  if (gain < 0) gain = 0;
-  if (gain > MAX_DRUM_GAIN) gain = MAX_DRUM_GAIN;
-  atomic_store_explicit(&drum_gain, (float)gain, memory_order_relaxed);
-  atomic_store_explicit(&drum_level, (float)(gain * DRUM_GAIN_UNITY),
-                        memory_order_relaxed);
-}
+// Everything the drum plays -- its kit, the kicks, the Grid Hat and the
+// Feet -- on top of the global volume, the drum's -/+ and the rest.  Set by
+// ear, on a slider in the Audio Output menu until the sources' trims
+// (mixsources.h) and VSL Mixer's faders made that one too many: this is
+// where it was left, 0.454 of the 3.644 it had started at.
+#define DRUM_LEVEL 1.6556f
 
 static void apply_kit_gain(float** bufs, int n, double sample_rate) {
   double target = atomic_load_explicit(&kit_gain_target,
                                        memory_order_relaxed);
-  float drum = atomic_load_explicit(&drum_level, memory_order_relaxed);
+  float drum = DRUM_LEVEL;
   if (drum != 1.0f) {
     for (int i = 0; i < n; i++) {
       bufs[2 * CHANNEL_HAT][i] *= drum;
@@ -647,17 +636,11 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
 #include "builds.h"       // the Noise Riser, and all of the
                           // Breath Gate's sounds together
 
-// The drums' stem's level, as a proportion of the global volume: matched to
-// the mandolin, which shares the right side of a two-output device with it,
-// by ear rather than to the rest of the rig -- the Audio Output menu's
-// "Right channel volume", from when that side was scaled whole.  Scaled
-// after everything is mixed, on the audio thread, hence atomic.  The slider's middle, 1, is
-// ALT_CHANNEL_GAIN_UNITY: where it had been set by ear on 2026-10-11.
-// alt_channel_volume is the slider's; alt_channel_gain what's applied.
-#define MAX_ALT_CHANNEL_GAIN 2.0
-#define ALT_CHANNEL_GAIN_UNITY 1.024
-static double alt_channel_volume = 1.0;
-static _Atomic float alt_channel_gain = (float)ALT_CHANNEL_GAIN_UNITY;
+// The drums' stem's level, on top of everything on it: where the Audio
+// Output menu's "Right channel volume" was left, from when the drums and the
+// mandolin shared the right of a two-output device and were matched by ear
+// there.  VSL Mixer's fader for the stem does that now.
+#define DRUMS_STEM_LEVEL 1.024f
 
 // The Breath Gate's own sounds, percussion all, on the drums' stem -- or on
 // the talkbox with its TB on.  They're made in stereo -- the brushes circle
@@ -690,7 +673,7 @@ static void play_breath_instruments(float** buses, int len,
   bool drum_on_stem = endpoint_bus(ENDPOINT_DRUM) < N_STEMS;
   float feet_trim = drum_on_stem ? source_gain(MIX_FEET) : 1;
   float* drum = buses[endpoint_bus(ENDPOINT_DRUM)];
-  float gain = atomic_load_explicit(&drum_level, memory_order_relaxed);
+  float gain = DRUM_LEVEL;
   for (int done = 0; done < len; done += BREATH_CHUNK) {
     int n = len - done < BREATH_CHUNK ? len - done : BREATH_CHUNK;
     memset(l, 0, sizeof(l));
@@ -815,12 +798,7 @@ static int jammer_audio_render(void* data, int len, int nfx, float** fx,
     if (!isfinite(talkbox_mix[i])) talkbox_mix[i] = 0;
   }
   if (talkbox_out_hook) talkbox_out_hook(talkbox_mix, len);
-  // The drums at the right side's level (alt_channel_gain): theirs against
-  // the mandolin's.
-  float alt = atomic_load_explicit(&alt_channel_gain, memory_order_relaxed);
-  if (alt != 1.0f) {
-    for (int i = 0; i < len; i++) stem_bus[BUS_DRUMS][i] *= alt;
-  }
+  for (int i = 0; i < len; i++) stem_bus[BUS_DRUMS][i] *= DRUMS_STEM_LEVEL;
   // Whatever happened in here, nothing that isn't a number goes to a PA,
   // or into a limiter to stay there.
   for (int b = 0; b < N_STEMS; b++) {
@@ -1078,15 +1056,6 @@ void set_synth_gain(double gain) {
   if (gain > MAX_SYNTH_GAIN) gain = MAX_SYNTH_GAIN;
   synth_gain = gain;
   atomic_store_explicit(&main_synth_gain, (float)(gain * SYNTH_GAIN_UNITY),
-                        memory_order_relaxed);
-}
-
-void set_alt_channel_gain(double gain) {
-  if (gain < 0) gain = 0;
-  if (gain > MAX_ALT_CHANNEL_GAIN) gain = MAX_ALT_CHANNEL_GAIN;
-  alt_channel_volume = gain;
-  atomic_store_explicit(&alt_channel_gain,
-                        (float)(gain * ALT_CHANNEL_GAIN_UNITY),
                         memory_order_relaxed);
 }
 

@@ -84,8 +84,8 @@
 // quiet input up -- so nothing quieter plays them.  The rest pass what
 // comes in, and quiet in is quiet out.
 //
-// Its output is summed in after the right channel's level (alt_channel_gain),
-// since that's there to match everything else to the mandolin.  Sent to the
+// Its output is on a stem of its own, which the drums' level
+// (DRUMS_STEM_LEVEL) doesn't touch.  Sent to the
 // talkbox, it goes at the right side's send, like the drum.
 //
 // Include from whistle.h, after voicefx.h.
@@ -145,24 +145,14 @@ static const MandoVoice MANDO_VOICES[N_MANDO_VOICES] = {
 // About 6dB.
 #define MANDO_BOOST_GAIN 2.0f
 
-// Its level, all of it, voices and all, from the Audio Output menu: from
-// silent to double, remembered.  Neither the global volume, which is
-// fluidsynth's, nor the right channel volume moves it.
-//
-// The slider's middle, 1, is MANDO_GAIN_UNIT: where it was first set by ear
-// against the rig, about 5dB over the input as it comes in.
-#define MAX_MANDO_GAIN 2.0
-#define MANDO_GAIN_UNIT 1.83f
-static double mando_volume = 1.0;  // the slider's
-static _Atomic float mando_gain = MANDO_GAIN_UNIT;
-
-static void set_mando_gain(double volume) {
-  if (volume < 0) volume = 0;
-  if (volume > MAX_MANDO_GAIN) volume = MAX_MANDO_GAIN;
-  mando_volume = volume;
-  atomic_store_explicit(&mando_gain, (float)volume * MANDO_GAIN_UNIT,
-                        memory_order_relaxed);
-}
+// Its level, all of it, voices and all: about 11dB over the input as it
+// comes in.  Set by ear, on a slider in the Audio Output menu until the
+// sources' trims (mixsources.h) and VSL Mixer's faders made that one too
+// many: this is where it was left, at the top, double the 1.83 it had
+// started at.  Neither the global volume, which is fluidsynth's, nor the
+// drums' level moves it.
+#define MANDO_GAIN 3.66f
+static _Atomic float mando_gain = MANDO_GAIN;
 
 // The whistle's Bass, moved to the mandolin: the lowest note that counts is
 // just under the G string, the highest well over what the E string reaches,
