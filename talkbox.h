@@ -401,13 +401,18 @@ static void talkbox_return_add(float** out, int nout, int len) {
   }
   if (target == 0 && talkbox_return_now == 0) return;
   bool mando = atomic_load_explicit(&mando_pub_talkbox, memory_order_relaxed);
-  float* to = out[mando ? BUS_MANDOLIN : BUS_SYNTHS];
+  int source = mando ? MIX_MANDO_TALKBOX : MIX_TALKBOX;
+  float* to = out[source_stem(source)];
+  float trim = source_gain(source), peak = 0;
   float step = (float)(1000.0 / (synth_sample_rate * TALKBOX_RETURN_FADE_MS));
   float g = talkbox_return_now;
   for (int i = 0; i < len; i++) {
     g = target > g ? fminf(target, g + step) : fmaxf(target, g - step);
-    to[i] += g * whistle_input_block[i];
+    float back = g * whistle_input_block[i];
+    if (fabsf(back) > peak) peak = fabsf(back);
+    to[i] += back * trim;
   }
+  source_meter(source, peak);
   talkbox_return_now = g;
 }
 

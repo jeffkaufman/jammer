@@ -97,10 +97,10 @@ enum {
   BREATH_FX_GUIRO = 1 << 3,
   BREATH_FX_WASHBOARD = 1 << 4,
   BREATH_FX_GUIRA = 1 << 5,
-  // The Breath Gate's build-and-drop voices (macapi.h): a noise riser and a
-  // wobble bass.
+  // The Breath Gate's build-and-drop voice (macapi.h): a noise riser.
+  // (1 << 7 was the Wobble's, a saw bass, until the Breath Gate became
+  // percussion only.)
   BREATH_FX_RISER = 1 << 6,
-  BREATH_FX_WOBBLE = 1 << 7,
   // The Brushes' stir: brushes circling on a snare head, faster the harder
   // you blow.
   BREATH_FX_BRUSH = 1 << 8,
@@ -147,9 +147,10 @@ enum {
 // cleared the same way.
 #define ENDPOINT_DRONE_BASS_2 12
 #define ENDPOINT_DRONE_CHORD_2 13
-// The Breath Gate: a drone chord that sounds only while you blow (the Mac's
-// audio gates its channel), or instead any of its own voices together.  A
-// drone like the others otherwise.
+// The Breath Gate: percussion the breath plays, the Mac's own sound
+// (macapi.h), any of its voices together.  Nothing plays on its channel;
+// it had a pad once, a drone chord that sounded only while you blew, and
+// is a drone still to everything that asks (is_drone).
 #define ENDPOINT_BREATH 14
 // The Keyboard: the piano itself, every note as it's played and as hard,
 // on the P-85's Grand Piano 2 or E.Piano 2, for when the keyboard at hand
@@ -203,9 +204,9 @@ enum { FEET_THUMP, FEET_TAP, FEET_TAP_SOFT, FEET_TAP_LOW, FEET_TAP_LOWER,
 enum { BARE_KICK, BARE_SNARE, BARE_HIHAT, BARE_RIDE };
 
 // What the Mac's own sounds need to know about the music, from
-// jammermidilib.h's music_hook every tick: the Breath Gate's wobble plays the
-// bass note, the whistle's vocoder the chord, and the trance gate and the
-// wobble keep to the beat.
+// jammermidilib.h's music_hook every tick: the whistle's vocoder plays the
+// chord, and the trance gate and the Breath Gate's Tamb Shake keep to the
+// beat.
 typedef struct {
   int bass_note;     // MIDI note, 24-35
   int chord_root;    // MIDI note, 24-35

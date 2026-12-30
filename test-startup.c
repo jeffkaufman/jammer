@@ -71,8 +71,8 @@ int main(void) {
     if (i == ENDPOINT_FLEX) continue;  // its expression is its breath
     CHECK(cc11[i] == MAX_FADE, "endpoint %d expression is %d, want %d",
           i, cc11[i], MAX_FADE);
-    // The Breath Gate starts with no pad, so nothing on its channel to
-    // set a volume for until one's picked.
+    // The Breath Gate has no pad, so nothing on its channel to set a
+    // volume for.
     bool no_pad = i == ENDPOINT_BREATH &&
       c->voices[ENDPOINT_BREATH] == VOICE_BREATH_NO_PAD;
     if (!no_pad) {
@@ -84,13 +84,6 @@ int main(void) {
   // first VOL- made it louder.  It starts on the 100 it always played at.
   CHECK(cc7[ENDPOINT_DRUM] == 100, "the drum's volume is %d, want 100",
         cc7[ENDPOINT_DRUM]);
-  // And picking one sets it.
-  int was = c->selected_endpoint;
-  c->selected_endpoint = ENDPOINT_BREATH;
-  select_voice(c, 94);
-  CHECK(cc7[ENDPOINT_BREATH] > 0, "a pad on the Breath Gate has volume 0");
-  select_voice(c, VOICE_BREATH_NO_PAD);
-  c->selected_endpoint = was;
 
   // The drum channel used to never be sent a program change at all, so every
   // kit came out of whatever set the synth defaulted to.

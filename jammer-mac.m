@@ -1963,6 +1963,11 @@ static void flash_from_speech(int key) {
     [self checkAudioIsMoving];
     [self followRigMode];
   }];
+  [NSTimer scheduledTimerWithTimeInterval:0.25
+                                  repeats:YES
+                                    block:^(NSTimer* t) {
+    [self followSourceTrims];
+  }];
   // Plugging and unplugging arrives as a burst of changes, so wait for it to
   // settle and look once.
   AudioObjectPropertyAddress devices = {
@@ -2219,6 +2224,63 @@ static void flash_from_speech(int key) {
   }
   printf("rig: asking VSL Mixer for %s\n", RIG_MODES[wanted].label);
   vsl_want_mode(wanted);
+}
+
+// The sources' trims (mixsources.h), as remembered, and as last seen while
+// one is being moved: followSourceTrims.  Kept by name, and only those
+// that aren't 0dB.
+static float source_trim_saved[N_SOURCES], source_trim_settling[N_SOURCES];
+
+static void save_source_trims(void) {
+  NSMutableDictionary* trims = [NSMutableDictionary dictionary];
+  for (int s = 0; s < N_SOURCES; s++) {
+    if (source_trim_saved[s] != 0) {
+      trims[@(SOURCE_NAMES[s])] = @(source_trim_saved[s]);
+    }
+  }
+  [NSUserDefaults.standardUserDefaults setObject:trims
+                                          forKey:@"sourceTrims"];
+}
+
+static void load_source_trims(void) {
+  NSDictionary* trims =
+    [NSUserDefaults.standardUserDefaults dictionaryForKey:@"sourceTrims"];
+  for (int s = 0; s < N_SOURCES; s++) {
+    NSNumber* db = trims[@(SOURCE_NAMES[s])];
+    set_source_trim(s, [db isKindOfClass:NSNumber.class] ? db.doubleValue : 0);
+    source_trim_saved[s] = source_trim_settling[s] =
+      atomic_load_explicit(&source_trim_db[s], memory_order_relaxed);
+  }
+}
+
+// Four times a second: the sources' trims (mixsources.h), which VSL Mixer's
+// faders move.  One that has stopped moving is remembered, and logged with
+// the voice it was set on, since that's what it will want moving into when
+// it's made the level the rig starts from.  And the voice each source is
+// on, for beside its fader.
+- (void)followSourceTrims {
+  bool changed = false;
+  for (int s = 0; s < N_SOURCES; s++) {
+    char detail[VSL_SOURCE_DETAIL];
+    source_detail(s, detail, sizeof(detail));
+    source_publish_detail(s, detail);
+    float db = atomic_load_explicit(&source_trim_db[s], memory_order_relaxed);
+    if (db == source_trim_saved[s] || db != source_trim_settling[s]) {
+      source_trim_settling[s] = db;
+      continue;
+    }
+    source_trim_saved[s] = db;
+    changed = true;
+    char level[16];
+    if (db <= SOURCE_TRIM_OFF_DB) {
+      snprintf(level, sizeof(level), "off");
+    } else {
+      snprintf(level, sizeof(level), "%+.1fdB", db);
+    }
+    printf("trim: %s %s%s%s\n", SOURCE_NAMES[s], level,
+           detail[0] ? " on " : "", detail);
+  }
+  if (changed) save_source_trims();
 }
 
 // Once a second.
@@ -3395,6 +3457,8 @@ static void install_audio_hooks(void) {
 // What's remembered between launches: levels, and the whistle's and speech's
 // settings.  The live rig and render.h both start from it.
 static void load_settings(void) {
+  load_source_trims();
+
   // So a rig that's set up once stays set up.  (The output device is
   // remembered too: see main.)
   NSNumber* saved_gain =

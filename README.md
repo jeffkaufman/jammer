@@ -309,10 +309,9 @@ have always been, and the pads picked out with `make pads && ./pads`.
 | `A` Church Organ | `S` Synth Strings 1 | `D` Synth Voice | `F` Synth Brass 1 | `G` Synth Brass 2 | `H` Rock Organ |
 | `Z` Warm Pad | `X` Polysynth | `C` Halo Pad | `V` Sweep Pad | | |
 
-`B`, `N` and `M` do nothing then -- except on the Breath Gate, where they, and
-Church Organ's, Synth Brass 2's and Warm Pad's keys, are its own voices.  The
-list is `DRONE_VOICES` in `jammermidilib.h`, and `handle_keypad` does the
-picking.
+`B`, `N` and `M` do nothing then.  The Breath Gate has no pads: its home row
+is its own voices, and the row below does nothing.  The list is
+`DRONE_VOICES` in `jammermidilib.h`, and `handle_keypad` does the picking.
 
 Every pad on the list is levelled to Rock Organ as the drones used to play it,
 by perceived loudness -- and the chord drones 2dB above that, since they'd been
@@ -335,7 +334,7 @@ When number recognition (`F3`) hears a new chord, voice-led drones glide
 into it: each voice that moves glides from its note to the new chord's over
 the half beat before the chord lands, so it arrives just as the chord is
 made (`nashville_leads`).  The common tones stay where they are.  Once
-it's gliding it's the drone's chord: a breath on the Breath Gate, or Pulse,
+it's gliding it's the drone's chord: Pulse
 striking the drones again doesn't pull it back.  For that, each of a
 voice-led drone's notes plays on a channel of its own -- three spare channels
 per drone, 17 to 31, which follow the drone's program, volume and fade and
@@ -361,46 +360,45 @@ their pseudo-notes aren't mnemonic: they're `w`-`z`.
 
 ### The Breath Gate
 
-`` ` `` (green) is the Breath Gate: a drone chord, like `O`, that sounds only
-while you blow, so pulsing the breath chops it into a rhythm.  It opens a
-little way into the breath and shuts a little below that, so a breath at the
-edge doesn't chatter.  Each breath after the breath has come all the way to
-rest strikes the chord afresh, so it opens on the pad's attack; pulsing without
-coming to rest just chops the chord that's sounding.  It starts as the Brushes
-alone, with no pad: switch it on and blow to stir them, and a pad's key adds a
-pad under it.  With it selected the voice keys are a row each: the bottom row,
-in orange, picks from seven of the drones' pads -- Synth Strings on `Z`,
-Polysynth, Halo Pad and Sweep Pad on `X C V` as on every drone, then Synth
-Voice, Synth Brass 1 and Rock Organ on `B N M` -- and the home row, in blue, is
-its own voices, in place of a pad: percussion on `S D F` played by moving the
-breath rather than by how hard it is, so holding it steady is silence, and the
-build-and-drop voices on `G` and `H` (see [Builds and
-drops](#builds-and-drops)).  `J` and `K`, DOWNBEAT and UPBEAT elsewhere but
-nothing to a drone, are shakers: the Brushes on `J` and the Tamb Shake on `K`.
-Blowing stirs the brushes round the head without letting up, the jazz drummer's
-stirring the soup, faster and louder the harder you blow, and nothing else: no
-slap or tap.  Blowing jiggles the tambourine in the hand, on the beat's grid --
-32nds, or six a beat in jig time, at 116 BPM without the pedals -- its jingles
-just touching each other at each turn of the hand just past the gate, and
-clashing harder, more of them, and rattling on between, until at 90% it's a
-rough, hard shake. The brushes' stir and the tambourine are the Mac's own
-sound: the stir noise through the head's swish and the bristles' hiss, steady
-for a steady breath, and brighter and grittier the faster it goes; the
-tambourine a dozen jingles each shaking on its own, thrown against its pair a
-moment after the hand turns, its own moment, bouncing back, and rattling
-between, each noise through two bands of its own around 5kHz and 11kHz, as the
-soundfont's tambourine is. Its own voices are layers: each key switches one on
-or off, and any of them can play together, over the pad or without one.
-There's only ever one pad, since it's the one voice that uses the Breath Gate's
-channel; its key again lets go of it, leaving the layers on their own.
+`` ` `` (green) is the Breath Gate: percussion that the breath plays, and
+nothing else.  It opens a little way into the breath and shuts a little below
+that, so a breath at the edge doesn't chatter.  It starts as the Brushes
+alone: switch it on and blow to stir them.  With it selected the home row, in
+blue, is its voices: percussion on `S D F` played by moving the breath rather
+than by how hard it is, so holding it steady is silence, and the Noise Riser
+on `G` (see [Builds and drops](#builds-and-drops)).  `J` and `K`, DOWNBEAT
+and UPBEAT elsewhere but nothing here, are shakers: the Brushes on `J` and
+the Tamb Shake on `K`.  The voices are layers: each key switches one on or
+off, and any of them can play together.  The row below does nothing.
+
+Blowing stirs the brushes round the head without letting up, the jazz
+drummer's stirring the soup, faster and louder the harder you blow, and
+nothing else: no slap or tap.  Blowing jiggles the tambourine in the hand, on
+the beat's grid -- 32nds, or six a beat in jig time, at 116 BPM without the
+pedals -- its jingles just touching each other at each turn of the hand just
+past the gate, and clashing harder, more of them, and rattling on between,
+until at 90% it's a rough, hard shake.  The brushes' stir and the tambourine
+are the Mac's own sound: the stir noise through the head's swish and the
+bristles' hiss, steady for a steady breath, and brighter and grittier the
+faster it goes; the tambourine a dozen jingles each shaking on its own,
+thrown against its pair a moment after the hand turns, its own moment,
+bouncing back, and rattling between, each noise through two bands of its own
+around 5kHz and 11kHz, as the soundfont's tambourine is.
+
+It used to have a pad under all that, a drone chord that sounded only while
+you blew, picked from the row below, and a Wobble bass on `H`.  Both are
+gone: it's percussion only, all of it on the drums' stem.  It's still one of
+the drones to the keys that select and clear it, with a channel nothing
+plays on.
+
 * **Guira** (S): a wire brush over a punched metal cylinder, each ridge a
   "tsch".
 * **Guiro** (D): every fortieth of the breath's range it moves is one click, so
   slow is a ratchet and fast a zip.
 * **Washboard** (F): the same over finer ridges, with a thimble on metal.
 
-The percussion is its own sound, not fluidsynth's, so the sweeps and Kick Duck
-leave it alone.  The pad goes through them like any other.
+It's all its own sound, not fluidsynth's, so the sweeps and Kick Duck leave
+it alone.
 
 ### The breath sweeps and Kick Duck
 
@@ -431,24 +429,19 @@ doing: the breath voices stop within a few milliseconds of the breath, and
 the rest only ever fill the beat the last pedal hit started.
 
 **The Breath Gate's voices.**  With `` ` `` selected, blue layers that can be
-on together, and over its pad (see [The Breath Gate](#the-breath-gate)):
+on together (see [The Breath Gate](#the-breath-gate)):
 
 | key | voice | |
 |---|---|---|
 | `J` | Brushes | a jazz kit's brushes: blowing stirs them round the head without letting up, from a slow, soft stir just past the gate to a quick scrub at about three quarters of the breath, louder and brighter as it speeds up, and gone when you stop: only the stir, no slap or tap |
 | `K` | Tamb Shake | a tambourine jiggled in the hand for as long as you blow: 32nds on the beat's grid, or six a beat in jig time, at 116 BPM without the pedals, the stroke out a little harder than the stroke back; from the jingles just touching just past the gate to a rough, hard shake at about 90% of the breath, rattling on between the turns of the hand.  The Mac's own sound |
 | `G` | Noise Riser | noise through a band that rises from 300Hz to 12kHz as you blow harder |
-| `H` | Wobble | a saw bass on the bass note, its filter swinging on the beat's grid once a beat, and 2, 3 and 4 times as you blow harder |
 
 With no pedals the grid is 116 BPM, from the start of the breath; with them
 it's theirs, and carries on at their tempo if they stop while you're still
-blowing.  The Noise Riser and the Wobble are the Mac's own sound
-(`macapi.h`), summed in after Kick Duck and the sweeps.  They were levelled
-to sit within about 3dB of the foot bass, A-weighted, at a strong breath.
-By perceived loudness at stage volume they're 8-10dB under it -- mostly the
-foot bass's low E gaining -- and haven't been moved: the numbers that would
-move them are the deepest bass and the top end, where the model's least to
-be trusted.
+blowing.  The Noise Riser is the Mac's own sound (`builds.h`), summed in
+after Kick Duck and the sweeps, on the drums' stem with the rest of the
+Breath Gate's percussion.
 
 **Trance gate and voice leading** are on the drones: see [The drones'
 pads](#the-drones-pads).
@@ -1131,9 +1124,9 @@ sound person would want a fader for (`endpoint_stem` in `macapi.h`):
 | Stem | What's on it |
 |---|---|
 | Bass | the foot basses, Low, and the whistle's home-row voices |
-| Synths | every other fluidsynth endpoint, the drones included; the whistle's other voices and the vocal effects; the mandolin's voices; the Breath Gate's riser and wobble |
+| Synths | every other fluidsynth endpoint, the drones included; the whistle's other voices and the vocal effects; the mandolin's voices |
 | Mandolin | the mandolin and its chain, and the talkbox's return while it's the mandolin's |
-| Drums | the drum's kits, the Grid Hat and the Feet, and the Breath Gate's scrapers, Brushes and Tamb Shake |
+| Drums | the drum's kits, the Grid Hat and the Feet, and the Breath Gate's scrapers, Brushes, Tamb Shake and Noise Riser |
 | Keys | [the Keyboard](#the-keyboard) |
 
 Into VSL Mixer (below) each is an input of its own.  Otherwise they're put
@@ -1143,6 +1136,41 @@ mandolin's; with two -- which is how every device is opened -- the
 bass and the synths are on the left and the mandolin, the drums and the keys
 on the right, which is what the other musician's monitor wants and how the
 rig ran for years.
+
+**What's on a stem.**  A stem is several things: the bass is the foot basses,
+Low and the whistle's bass, and the synths are a dozen. Each is a *source*
+(`mixsources.h`): the endpoints as themselves, but for the Breath Gate's, which
+plays nothing; and the Grid Hat, the Whistle Bass (its home-row voices), the
+Whistle (its others), the Vocal FX, the Mandolin, the Mandolin Voices, the
+Talkbox's return and the mandolin's, the Breath Percussion and the Feet. And a
+group, the Drones: the two drones and the two pads, which keep their own trims
+and have the group's over all four. Each has a trim, on top of everything else
+that sets its level: 0dB as it comes, down to -20dB or off, up to +10dB.
+They're moved from VSL Mixer, [below](#into-vsl-mixer), which has a fader for
+each; jammer plays them, whatever its output, and remembers them across
+launches. A source sent to the talkbox with TB isn't trimmed on its way there.
+
+A trim is its source's, whatever voice that's on.  Each time one stops moving
+the log has a line for it, with the voice it was set on:
+
+    09:58:12.345 trim: Flex -3.5dB on 0-81 Saw Wave
+
+They're for finding a balance by ear, and then making it the one the rig
+starts from.  To do that, for each trim that isn't 0 (`defaults read
+com.jefftk.jammer sourceTrims`), move it into what sets that source's level
+and put the trim back to 0 (VSL Mixer's "All to 0 dB", or `defaults delete
+com.jefftk.jammer sourceTrims` with jammer closed):
+
+* the Drones: the same amount into each of the four's;
+* an endpoint's voice: its volume in `voices.h`'s `select_endpoint_voice`,
+  by the voice in the log line.  That's a CC7 value, which fluidsynth takes
+  as about 40 log10(v/127) dB, so 6dB is a factor of 1.41, not 2; one
+  already near 127 has no room left, and wants a gain in the mix instead
+  (`channel_voice_gain`);
+* the drum's kits: `kitlevels.c`'s; the pads: `pads.c`'s;
+* the rest: the level in the file that makes the sound (`whistle.h`,
+  `voicefx.h`, `mandolin.h`, `talkbox.h`, `builds.h`, `breathperc.h`,
+  `feet.h`).
 
 `$JAMMER_AUDIO_DEVICE`
 overrides it (exact name or any substring, so "Scarlett" finds "Scarlett 2i2
@@ -1159,6 +1187,12 @@ one each for a sound person, and as much of each as a monitor mix wants, from
 a phone.  The audio row says "→ VSL Mixer" and the mode.  The microphone side
 needs nothing special: jammer listens to the box's inputs itself, as it would
 the Scarlett's.  The talkbox keeps its own device.
+
+There, a stem's name opens what it's made of, and the Drones' name there
+opens the four of them: a fader for each of its
+sources, which is that source's trim ([above](#audio-output)), with a meter
+of how loud it is before the trim and the voice it's on.  The trims go over
+the link, and jammer keeps them: VSL Mixer's scenes don't.
 
 **The Rig menu** picks the setup, and VSL Mixer loads the routing for it:
 
@@ -1186,7 +1220,8 @@ loading an old scene there brings jammer back with it.  Choosing some other
 device from Audio Output leaves VSL Mixer; choosing the mode again goes back.
 
 The two apps share a ring in memory (`vsllink.h`; the same layout is in VSL
-Mixer's `Engine/jammer_link.h`).  Jammer still opens the box for output,
+Mixer's `Engine/jammer_link.h`).  It carries the stems, the mode, and the
+sources with their trims.  Jammer still opens the box for output,
 which keeps it on the box's clock so the ring never drifts, but writes
 silence there.  VSL Mixer reads a block or two behind: with jammer at 64
 frames and the mixer at 32, about 2.7ms on top of jammer's own.
@@ -1241,7 +1276,7 @@ Nothing goes to it until **`TB`** (`F2`, "talk box") is on for something:
 then that endpoint, or with it selected the mandolin, plays out of the
 talkbox instead of on its stem.  An endpoint with `TB` on
 carries the tag in its key's corner, as the mandolin's key does.  Kick Duck,
-the trance gate, the Breath Gate's gate and the sweeps all still apply to
+the trance gate and the sweeps all still apply to
 what's sent.
 
 While anything has `TB` on, what the whistle's microphone, input 1, hears

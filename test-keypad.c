@@ -554,39 +554,14 @@ static void test_breath_gate() {
   CHECK(told_fx == BREATH_FX_BRUSH, "the Brushes should be all the Mac "
         "plays");
 
-  // The rest of this is a pad, Halo Pad, on its own.
-  press("C");
-  press("J");
-  CHECK(c->voices[ENDPOINT_BREATH] == 94 && c->breath_layers == 0,
-        "C and A should leave Halo Pad alone");
-
-  // Its chord waits for a breath, and each breath after a rest strikes it
-  // afresh; a dip that doesn't come to rest leaves it sounding.
-  CHECK(current_note[ENDPOINT_BREATH] == -1,
-        "the chord shouldn't sound before the first breath");
+  // Its voices are layers: each on and off by itself, and none of them
+  // plays a note.  They're the home row, the blue keys.
   handle_cc(CC_BREATH, 60);
-  CHECK(current_note[ENDPOINT_BREATH] != -1, "a breath didn't strike the chord");
-  handle_cc(CC_BREATH, 8);
-  CHECK(current_note[ENDPOINT_BREATH] != -1,
-        "a dip short of rest shouldn't let the chord go");
-  handle_cc(CC_BREATH, 0);
-  CHECK(current_note[ENDPOINT_BREATH] == -1,
-        "coming to rest didn't let the chord go");
-  update_bass(/*force_refresh=*/true);
-  CHECK(current_note[ENDPOINT_BREATH] == -1,
-        "nothing but a breath should strike it again");
-  handle_cc(CC_BREATH, 60);
-  CHECK(current_note[ENDPOINT_BREATH] != -1,
-        "the next breath didn't strike it again");
-
-  // Its own voices are layers, over the pad: each on and off by itself.
-  // They're the home row, the blue keys, apart from the pads below.
-  const char* caps[] = {"S", "D", "F", "G", "H"};
+  const char* caps[] = {"S", "D", "F", "G"};
   unsigned fxs[] = {BREATH_FX_GUIRA, BREATH_FX_GUIRO, BREATH_FX_WASHBOARD,
-                    BREATH_FX_RISER, BREATH_FX_WOBBLE};
-  const char* labels[] = {"Guira", "Guiro", "Wash\nboard", "Noise\nRiser",
-                          "Wobble"};
-  for (int i = 0; i < 5; i++) {
+                    BREATH_FX_RISER};
+  const char* labels[] = {"Guira", "Guiro", "Wash\nboard", "Noise\nRiser"};
+  for (int i = 0; i < 4; i++) {
     const Key* k = key_for_cap(caps[i]);
     CHECK(!drone_key_is_dead(k), "%s should be alive on the Breath Gate",
           caps[i]);
@@ -594,57 +569,45 @@ static void test_breath_gate() {
           "%s should show %s on the Breath Gate", caps[i], labels[i]);
     press(caps[i]);
     CHECK((told_fx & fxs[i]) && lit(caps[i]), "%s didn't switch on", caps[i]);
-    CHECK(c->voices[ENDPOINT_BREATH] == 94 && lit("C") &&
-          current_note[ENDPOINT_BREATH] != -1,
-          "%s shouldn't have stopped the pad", caps[i]);
+    CHECK((told_fx & BREATH_FX_BRUSH) && lit("J"),
+          "%s shouldn't have stopped the Brushes", caps[i]);
     press(caps[i]);
     CHECK(!(told_fx & fxs[i]) && !lit(caps[i]),
           "%s again didn't switch it off", caps[i]);
   }
 
+  press("J");
   press("G");
-  press("H");
-  CHECK(told_fx == (BREATH_FX_RISER | BREATH_FX_WOBBLE) &&
-        lit("G") && lit("H") && lit("C") &&
-        c->breath_layers == (BREATH_LAYER_RISER | BREATH_LAYER_WOBBLE),
-        "the riser and wobble should both be on, over the pad");
-
-  // The pad's key again lets go of the pad, leaving the layers.
-  press("C");
-  CHECK(c->voices[ENDPOINT_BREATH] == VOICE_BREATH_NO_PAD && !lit("C") &&
-        current_note[ENDPOINT_BREATH] == -1 &&
-        told_fx == (BREATH_FX_RISER | BREATH_FX_WOBBLE),
-        "C again should let go of the pad and only the pad");
-  update_bass(/*force_refresh=*/true);
-  CHECK(current_note[ENDPOINT_BREATH] == -1,
-        "a chord change shouldn't play notes with no pad");
+  press("S");
+  CHECK(told_fx == (BREATH_FX_RISER | BREATH_FX_GUIRA) &&
+        lit("G") && lit("S") && !lit("J") &&
+        c->breath_layers == (BREATH_LAYER_RISER | BREATH_LAYER_GUIRA),
+        "the riser and the guira should both be on, alone");
   press("`");
   CHECK(told_fx == 0, "switching it off didn't stop its layers");
   press("`");
-  CHECK(told_fx == (BREATH_FX_RISER | BREATH_FX_WOBBLE),
+  CHECK(told_fx == (BREATH_FX_RISER | BREATH_FX_GUIRA),
         "switching it back on didn't");
 
-  // A pad again, and the layers stay.
-  press("X");
-  CHECK(c->voices[ENDPOINT_BREATH] == 90 && lit("X") && lit("G") &&
-        current_note[ENDPOINT_BREATH] != -1,
-        "X should bring a pad back under the layers");
-  handle_cc(CC_BREATH, 0);
-
-  // The bottom row is its pads, the orange keys: seven of the drones', with
-  // Polysynth, Halo and Sweep where they are on every drone.
-  const char* pads[] = {"Z", "X", "C", "V", "B", "N", "M"};
-  const int programs[] = {50, 90, 94, 95, 54, 62, 18};
-  for (int i = 0; i < 7; i++) {
-    const Key* k = key_for_cap(pads[i]);
-    int v = drone_voice_on_key(k);
-    CHECK(breath_voice_for_note(k->note) < 0 && v >= 0 &&
-          DRONE_VOICES[v].program == programs[i] && !drone_key_is_dead(k),
-          "%s should pick pad %d on the Breath Gate", pads[i], programs[i]);
+  // It has no pad: H, where the Wobble was, and the bottom row, where its
+  // pads were, do nothing, and no breath or chord plays a note on it.
+  const char* gone[] = {"H", "Z", "X", "C", "V", "B", "N", "M"};
+  for (int i = 0; i < 8; i++) {
+    const Key* k = key_for_cap(gone[i]);
+    CHECK(breath_voice_for_note(k->note) < 0 && drone_voice_on_key(k) < 0 &&
+          drone_key_is_dead(k),
+          "%s should be empty on the Breath Gate", gone[i]);
+    press(gone[i]);
+    CHECK(c->voices[ENDPOINT_BREATH] == VOICE_BREATH_NO_PAD && !lit(gone[i]) &&
+          told_fx == (BREATH_FX_RISER | BREATH_FX_GUIRA),
+          "%s shouldn't do anything on the Breath Gate", gone[i]);
   }
-  press("M");
-  CHECK(c->voices[ENDPOINT_BREATH] == 18 && lit("M"),
-        "M should pick Rock Organ on the Breath Gate");
+  update_bass(/*force_refresh=*/true);
+  handle_cc(CC_BREATH, 0);
+  handle_cc(CC_BREATH, 60);
+  CHECK(current_note[ENDPOINT_BREATH] == -1,
+        "the Breath Gate shouldn't play notes");
+  handle_cc(CC_BREATH, 0);
 
   // The other drones still leave B, N and M empty, and keep all ten pads.
   select_ep("9");
@@ -5104,9 +5067,10 @@ static double render_builds(unsigned fx, int breath, double seconds) {
     memset(build_r, 0, sizeof(build_r));
     build_follow_breath(breath_blown(breath));
     play_breath_sides(build_l, build_r, NULL, NULL, len, sr);
+    // On the drums' stem, as all the Breath Gate's sounds are.
     for (int i = 0; i < len; i++) {
-      if (!isfinite(build_l[i])) return NAN;
-      sum += build_l[i] * build_l[i];
+      if (!isfinite(build_r[i])) return NAN;
+      sum += build_r[i] * build_r[i];
       n++;
     }
     sim_ns += len * 1e9 / sr;
@@ -5116,9 +5080,9 @@ static double render_builds(unsigned fx, int breath, double seconds) {
 
 static void test_build_voices() {
   const struct { unsigned fx; const char* name; } VOICES[] = {
-    {BREATH_FX_RISER, "riser"}, {BREATH_FX_WOBBLE, "wobble"},
+    {BREATH_FX_RISER, "riser"},
   };
-  for (int v = 0; v < 2; v++) {
+  for (int v = 0; v < 1; v++) {
     render_builds(VOICES[v].fx, 0, 0.1);
     double on = render_builds(VOICES[v].fx, 80, 0.5);
     CHECK(on > 0.005 && on < 1, "%s: %.4f while blowing", VOICES[v].name, on);
@@ -5127,9 +5091,6 @@ static void test_build_voices() {
     CHECK(off < 1e-4, "%s: %.5f after the breath stopped", VOICES[v].name,
           off);
   }
-  // Both at once.
-  double both = render_builds(BREATH_FX_RISER | BREATH_FX_WOBBLE, 80, 0.5);
-  CHECK(both > 0.005 && both < 1, "riser and wobble together: %.4f", both);
   render_builds(0, 0, 0.1);
   breath_set(0, 0);
 }
@@ -5405,12 +5366,11 @@ static void test_breath_sounds_follow_tb() {
   const struct { unsigned fx; const char* name; } VOICES[] = {
     {BREATH_FX_GUIRO, "guiro"}, {BREATH_FX_WASHBOARD, "washboard"},
     {BREATH_FX_GUIRA, "guira"}, {BREATH_FX_RISER, "riser"},
-    {BREATH_FX_WOBBLE, "wobble"}, {BREATH_FX_BRUSH, "brushes"},
-    {BREATH_FX_TAMB, "tamb shake"},
+    {BREATH_FX_BRUSH, "brushes"}, {BREATH_FX_TAMB, "tamb shake"},
   };
-  for (int v = 0; v < 7; v++) {
-    // Its percussion is the drums', on their stem; the rest the synths'.
-    bool perc = !(VOICES[v].fx & (BREATH_FX_RISER | BREATH_FX_WOBBLE));
+  for (int v = 0; v < 6; v++) {
+    // All of it is percussion: the drums', on their stem.
+    bool perc = true;
     double l, r, t;
     render_sides(VOICES[v].fx, 0, 0.5, &l, &r, &t);
     if (perc) { double swap = l; l = r; r = swap; }

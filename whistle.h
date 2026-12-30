@@ -1054,9 +1054,15 @@ static void whistle_mix(float** out, int nout, int len, double sample_rate) {
   double blow_gate = bm_blow_gate_for_step(
     atomic_load_explicit(&whistle_pub_blow_gate, memory_order_relaxed));
   double breath = 0, blow_level = 0;
-  float* voice_out = out[atomic_load_explicit(&whistle_pub_voice_bass,
-                                              memory_order_relaxed)
-                         ? BUS_BASS : BUS_SYNTHS];
+  // The home-row voices are the bass's, and a source of their own
+  // (mixsources.h); the others, and the effects, the synths'.
+  int voice_source = atomic_load_explicit(&whistle_pub_voice_bass,
+                                          memory_order_relaxed)
+    ? MIX_WHISTLE_BASS : MIX_WHISTLE;
+  float* voice_out = out[source_stem(voice_source)];
+  float voice_trim = source_gain(voice_source);
+  float fx_trim = source_gain(MIX_VOCAL_FX);
+  float voice_peak = 0, fx_sum_peak = 0;
   for (int i = 0; i < len; i++) {
     float left, right;
     engine_process_stereo(&whistle_engine, whistle_input_block[i],
@@ -1101,11 +1107,16 @@ static void whistle_mix(float** out, int nout, int len, double sample_rate) {
                  vfx_effect(e, v, &fx_block);
         }
       }
-      out[BUS_SYNTHS][i] += sum;
+      if (fabsf(sum) > fx_sum_peak) fx_sum_peak = fabsf(sum);
+      out[BUS_SYNTHS][i] += sum * fx_trim;
     }
     // Folded to mono, onto the bass's stem or the synths'.
-    voice_out[i] += 0.5f * (left + right);
+    float voice = 0.5f * (left + right);
+    if (fabsf(voice) > voice_peak) voice_peak = fabsf(voice);
+    voice_out[i] += voice * voice_trim;
   }
+  source_meter(voice_source, voice_peak);
+  source_meter(MIX_VOCAL_FX, fx_sum_peak);
   if (fx) {
     int scaled = (int)(fx_peak * 10000);
     if (scaled > atomic_load_explicit(&whistle_meter_fx_level,

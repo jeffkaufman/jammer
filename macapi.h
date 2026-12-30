@@ -198,7 +198,7 @@ static _Atomic int audio_block_frames = 0;
 //
 // The breath controller and which BREATH_FX_* are on (common.h), from
 // jammermidilib.h's breath_hook, under jammer's lock.  Read on the audio
-// thread by the breath gate, the sweeps and the breath instruments below.
+// thread by the sweeps and the breath instruments below.
 // ---------------------------------------------------------------------------
 
 static _Atomic int audio_breath;
@@ -220,7 +220,7 @@ static void breath_set(int breath, unsigned fx) {
 //
 // The bass note, the chord and the beat, from jammermidilib.h's music_hook
 // every tick, for the Mac's own sounds that follow them: the trance gate, the
-// Breath Gate's wobble and sub drop, and the whistle's vocoder.
+// Breath Gate's Tamb Shake, and the whistle's vocoder.
 // ---------------------------------------------------------------------------
 
 static _Atomic int audio_bass_note = 26;
@@ -344,13 +344,6 @@ static bool trance_gate_open(int pattern, double phase,
 // basses and the arp -- so they hit with it rather than being pushed down by
 // it.
 //
-// The Breath Gate's channel (ENDPOINT_BREATH) is gated here too, before it's
-// ducked with the rest: it sounds only while you blow, so pulsing the breath
-// chops it into a rhythm.  It opens past BREATH_GATE_OPEN and shuts below
-// BREATH_GATE_SHUT (common.h), and in a few milliseconds rather than at once,
-// so it doesn't click.  Each breath after a rest starts the chord afresh, so
-// it opens on the pad's attack: jammermidilib.h's breath_gate_breath.
-//
 // For that the synth renders each MIDI channel to a stereo pair of its own
 // (start_synth), and the mix happens here: the exempt channels as they are,
 // and the rest ducked.  The whistle is summed in after, by audio_mix_hook, so
@@ -363,8 +356,6 @@ static bool trance_gate_open(int pattern, double phase,
 #define KICK_DUCK_ATTACK_MS 5    // down this fast, so it doesn't click
 #define KICK_DUCK_RELEASE 0.6    // back up over this much of a beat
 #define KICK_DUCK_FRAMES 1024    // rendered this many at a time
-#define BREATH_GATE_ATTACK_MS 3
-#define BREATH_GATE_RELEASE_MS 25
 
 // Set on each kick while Kick Duck is on, with the length of the beat it's
 // in, which is how long the duck takes to come back up.
@@ -439,11 +430,8 @@ static double kick_duck_pos = -1;  // frames into the duck, or -1 if none
 static double kick_duck_from;      // the gain its attack started from
 static double kick_duck_attack, kick_duck_release;  // in frames
 static double kick_duck_gain = 1;
-static bool breath_gate_open;
-static double breath_gate_gain;
 static double trance_gate_gain[SYNTH_CHANNELS];
 static double trance_gate_phase[KICK_DUCK_FRAMES];
-static float breath_gate_gains[KICK_DUCK_FRAMES];
 
 // The Audio Output menu's global volume, for the audio thread: on what
 // fluidsynth plays onto the main output only (mix_channel).  The talkbox's
@@ -475,6 +463,8 @@ static int channel_route_endpoint(int channel) {
   return channel_endpoint(channel);
 }
 
+#include "mixsources.h"   // what's on each stem, and a trim for each
+
 // A channel's own gain in the mix, on top of CC7, for a voice CC7 can't bring
 // up far enough: the P-85 (choose_voice sets it).  Unity: CC7 levels both
 // P-85 voices (voices.h), with room to spare.
@@ -487,20 +477,27 @@ static float voice_gain(int ch) {
 }
 
 // Add a channel's pair, the two together, mono, times `gain` sample by
-// sample unless it's NULL, to its bus: its stem, at the global volume, or
-// the talkbox's.
+// sample unless it's NULL, to its bus: its stem, at the global volume and
+// its source's trim, or the talkbox's.
 static void mix_channel(float** buses, float** bufs, int ch, int n,
                         const float* gain) {
   const float* l = bufs[2 * ch];
   const float* r = bufs[2 * ch + 1];
   int bus = endpoint_bus(channel_route_endpoint(ch));
+  int source = channel_source(ch);
   float level = voice_gain(ch);
+  float trim = 1;
   if (bus < N_STEMS) {
     level *= atomic_load_explicit(&main_synth_gain, memory_order_relaxed);
+    trim = source_gain(source);
   }
+  float peak = 0;
   for (int i = 0; i < n; i++) {
-    buses[bus][i] += (l[i] + r[i]) * level * (gain ? gain[i] : 1.0f);
+    float v = (l[i] + r[i]) * level * (gain ? gain[i] : 1.0f);
+    if (fabsf(v) > peak) peak = fabsf(v);
+    buses[bus][i] += v * trim;
   }
+  if (bus < N_STEMS) source_meter(source, peak);
 }
 
 // Chop the drones' channels, and their voice channels, with the trance gate,
@@ -587,9 +584,8 @@ static float kick_duck_step(void) {
   return (float)kick_duck_gain;
 }
 
-// fluid_synth_process, with every channel but the exempt ones ducked, and
-// the Breath Gate's gated.  Up to KICK_DUCK_FRAMES at a time, since that's
-// what the channel buffers hold.
+// fluid_synth_process, with every channel but the exempt ones ducked.  Up to
+// KICK_DUCK_FRAMES at a time, since that's what the channel buffers hold.
 static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
                               float** fx, float** all_buses,
                               double sample_rate) {
@@ -603,15 +599,6 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
     kick_duck_release = sample_rate * beat_s * KICK_DUCK_RELEASE;
     kick_duck_pos = 0;
   }
-
-  // Where the gate is headed, as the breath says.
-  double blown = breath_blown(
-    atomic_load_explicit(&audio_breath, memory_order_relaxed));
-  if (blown > BREATH_GATE_OPEN) breath_gate_open = true;
-  if (blown < BREATH_GATE_SHUT) breath_gate_open = false;
-  double gate_target = breath_gate_open ? 1 : 0;
-  double gate_up = 1000 / (sample_rate * BREATH_GATE_ATTACK_MS);
-  double gate_down = 1000 / (sample_rate * BREATH_GATE_RELEASE_MS);
 
   float* bufs[2 * SYNTH_CHANNELS];
   float* chunk_fx[nfx > 0 ? nfx : 1];
@@ -635,21 +622,8 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
     for (int b = 0; b < N_BUSES; b++) buses[b] = all_buses[b] + done;
     int n_buses = N_BUSES;
     for (int ch = 0; ch < SYNTH_CHANNELS; ch++) {
-      if (kick_duck_exempt(ch) || channel_endpoint(ch) == ENDPOINT_BREATH) {
-        continue;
-      }
+      if (kick_duck_exempt(ch)) continue;
       mix_channel(buses, bufs, ch, n, NULL);
-    }
-    for (int i = 0; i < n; i++) {
-      breath_gate_gain = gate_target > breath_gate_gain
-        ? fmin(gate_target, breath_gate_gain + gate_up)
-        : fmax(gate_target, breath_gate_gain - gate_down);
-      breath_gate_gains[i] = (float)breath_gate_gain;
-    }
-    mix_channel(buses, bufs, ENDPOINT_BREATH, n, breath_gate_gains);
-    int base = voice_channel_base(ENDPOINT_BREATH);
-    for (int k = 0; k < VOICE_CHANNELS_PER_DRONE; k++) {
-      mix_channel(buses, bufs, base + k, n, breath_gate_gains);
     }
     if (kick_duck_pos >= 0) {
       for (int i = 0; i < n; i++) {
@@ -670,7 +644,7 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
 #include "breathperc.h"   // the Breath Gate's percussion: scrapers, brushes,
                           // the Tamb Shake -- and the filters the rest use
 #include "feet.h"         // the drum's Feet, Stompy Feet, Bare Feet, Hand Drums
-#include "builds.h"       // the Noise Riser and the Wobble, and all of the
+#include "builds.h"       // the Noise Riser, and all of the
                           // Breath Gate's sounds together
 
 // The drums' stem's level, as a proportion of the global volume: matched to
@@ -685,9 +659,9 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
 static double alt_channel_volume = 1.0;
 static _Atomic float alt_channel_gain = (float)ALT_CHANNEL_GAIN_UNITY;
 
-// The Breath Gate's own sounds: the riser and the wobble on its stem, the
-// synths', and its percussion on the drums' -- or all of it on the talkbox
-// with its TB on.  They're made in stereo -- the brushes circle from side to
+// The Breath Gate's own sounds, percussion all, on the drums' stem -- or on
+// the talkbox with its TB on.  They're made in stereo -- the brushes circle
+// from side to
 // side -- so each is folded down to its middle, which is what either side of
 // it carries on average.  And the Feet, which are the drum's, where it goes,
 // and at its level (they come with it).  `buses` are BUS_*'s.
@@ -695,21 +669,26 @@ static _Atomic float alt_channel_gain = (float)ALT_CHANNEL_GAIN_UNITY;
 static void play_breath_instruments(float** buses, int len,
                                     double sample_rate) {
   static float l[BREATH_CHUNK], r[BREATH_CHUNK];
-  static float pl[BREATH_CHUNK], pr[BREATH_CHUNK];
-  float* out = buses[endpoint_bus(ENDPOINT_BREATH)];
-  float* perc = endpoint_to_talkbox(ENDPOINT_BREATH) ? out : buses[BUS_DRUMS];
+  bool to_talkbox = endpoint_to_talkbox(ENDPOINT_BREATH);
+  float* perc = to_talkbox ? buses[endpoint_bus(ENDPOINT_BREATH)]
+                           : buses[BUS_DRUMS];
+  // Its source's trim, on its stem only, as mix_channel's are.
+  float perc_trim = to_talkbox ? 1 : source_gain(MIX_BREATH_PERC);
+  float perc_peak = 0, feet_peak = 0;
   for (int done = 0; done < len; done += BREATH_CHUNK) {
     int n = len - done < BREATH_CHUNK ? len - done : BREATH_CHUNK;
     memset(l, 0, sizeof(l));
     memset(r, 0, sizeof(r));
-    memset(pl, 0, sizeof(pl));
-    memset(pr, 0, sizeof(pr));
-    render_breath_instruments(l, r, pl, pr, n, sample_rate);
+    render_breath_instruments(l, r, n, sample_rate);
     for (int i = 0; i < n; i++) {
-      out[done + i] += (l[i] + r[i]) / 2;
-      perc[done + i] += (pl[i] + pr[i]) / 2;
+      float hit = (l[i] + r[i]) / 2;
+      if (fabsf(hit) > perc_peak) perc_peak = fabsf(hit);
+      perc[done + i] += hit * perc_trim;
     }
   }
+  if (!to_talkbox) source_meter(MIX_BREATH_PERC, perc_peak);
+  bool drum_on_stem = endpoint_bus(ENDPOINT_DRUM) < N_STEMS;
+  float feet_trim = drum_on_stem ? source_gain(MIX_FEET) : 1;
   float* drum = buses[endpoint_bus(ENDPOINT_DRUM)];
   float gain = atomic_load_explicit(&drum_level, memory_order_relaxed);
   for (int done = 0; done < len; done += BREATH_CHUNK) {
@@ -717,8 +696,13 @@ static void play_breath_instruments(float** buses, int len,
     memset(l, 0, sizeof(l));
     memset(r, 0, sizeof(r));
     play_feet(l, r, n, sample_rate);
-    for (int i = 0; i < n; i++) drum[done + i] += gain * (l[i] + r[i]) / 2;
+    for (int i = 0; i < n; i++) {
+      float step = gain * (l[i] + r[i]) / 2;
+      if (fabsf(step) > feet_peak) feet_peak = fabsf(step);
+      drum[done + i] += step * feet_trim;
+    }
   }
+  if (drum_on_stem) source_meter(MIX_FEET, feet_peak);
 }
 
 // A limiter for each output, so nothing on it -- the mandolin's Drive or
@@ -800,6 +784,7 @@ static int jammer_audio_render(void* data, int len, int nfx, float** fx,
     memset(fx[i], 0, (size_t)len * sizeof(float));
   }
   audio_block_ns = now();
+  sources_begin_block(len, synth_sample_rate);
   float* buses[N_BUSES];
   for (int b = 0; b < N_STEMS; b++) buses[b] = stem_bus[b];
   buses[BUS_TALKBOX_LEFT] = talkbox_bus[0];
@@ -843,6 +828,7 @@ static int jammer_audio_render(void* data, int len, int nfx, float** fx,
       if (!isfinite(stem_bus[b][i])) stem_bus[b][i] = 0;
     }
   }
+  sources_end_block();
   // Into VSL Mixer rather than out of the jacks, if that's where it goes.
   if (!vsl_link_push(buses, len)) {
     stems_to_outputs(buses, out, nout, len, synth_sample_rate);
@@ -1231,6 +1217,19 @@ void voice_bend(int channel, double semitones) {
   int value = 8192 + (int)lround(semitones / VOICE_BEND_RANGE * 8192);
   fluid_synth_pitch_bend(fl_synth, channel,
                          value < 0 ? 0 : value > 16383 ? 16383 : value);
+}
+
+// The voice a source is on, for beside its name in VSL Mixer and in the log
+// of its trims: an endpoint's, by its bank and number, which is what
+// voices.h goes by, and the soundfont's name for it.  "" for the rest.
+__attribute__((unused))
+static void source_detail(int source, char* out, size_t size) {
+  out[0] = 0;
+  if (source < 0 || source >= N_ENDPOINTS || !fl_synth) return;
+  fluid_preset_t* preset = fluid_synth_get_channel_preset(fl_synth, source);
+  if (!preset) return;
+  snprintf(out, size, "%d-%d %s", fluid_preset_get_banknum(preset),
+           fluid_preset_get_num(preset), fluid_preset_get_name(preset));
 }
 
 void choose_voice(int channel, int bank, int voice) {

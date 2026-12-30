@@ -22,7 +22,8 @@
 // everything else keep their own devices.
 //
 // The ring also carries which of the rig's modes (rigmode.h) VSL Mixer is in,
-// and jammer's asking for another.
+// and jammer's asking for another; and what's on each stem, by name, with a
+// trim for each that VSL Mixer's faders move (mixsources.h).
 //
 // The same layout is in VSLMixer/Engine/jammer_link.h; change both
 // together, and bump VSL_LINK_MAGIC.
@@ -50,12 +51,15 @@ static bool vsl_link_is_device(const char* name) {
 // VSL Mixer is sandboxed, and the sandbox only lets it share memory under
 // an application group's name, which has to start with the team ID.
 // shm_open names are at most 31 characters.
-// "link3": shared memory can only be sized once, by whichever of the two ran
+// "link5": shared memory can only be sized once, by whichever of the two ran
 // first since the Mac started, and earlier versions had smaller ones.
-#define VSL_LINK_NAME "C58DMTY76R.jefftk.audio/link3"
-#define VSL_LINK_MAGIC 0x4a4d4c33u   // "JML3"
+#define VSL_LINK_NAME "C58DMTY76R.jefftk.audio/link5"
+#define VSL_LINK_MAGIC 0x4a4d4c35u   // "JML5"
 #define VSL_LINK_CHANNELS 5          // macapi.h's stems, in their order
 #define VSL_LINK_FRAMES 4096u        // power of two, for the mask
+#define VSL_LINK_SOURCES 32          // room for mixsources.h's
+#define VSL_SOURCE_NAME 24
+#define VSL_SOURCE_DETAIL 40
 
 typedef struct {
   _Atomic uint32_t magic;
@@ -68,6 +72,25 @@ typedef struct {
   _Atomic uint32_t board_flags;  // VSL Mixer: VSL_BOARD_*
   _Atomic uint64_t mixer_beat;   // VSL Mixer: mach_absolute_time(), twice a
                                  // second
+  // What's on the stems (mixsources.h).  Jammer says what there is, and how
+  // it has each trimmed when it starts playing here; from then on a trim is
+  // whatever VSL Mixer's fader for it last said, and jammer plays it so and
+  // remembers it.
+  _Atomic uint32_t n_sources;    // jammer: how many there are, or 0 until it
+                                 // has said
+  _Atomic uint32_t sources_seq;  // jammer: goes up when a name or a detail
+                                 // changes
+  _Atomic float trim_db[VSL_LINK_SOURCES];      // either: 0 is as it comes,
+                                                // -100 or under is off
+  _Atomic float source_peak[VSL_LINK_SOURCES];  // jammer: the loudest sample
+                                 // before its trim, since VSL Mixer took it
+  uint8_t source_stem[VSL_LINK_SOURCES];        // jammer: the stem it's on,
+                                 // or 255 if it isn't to be shown
+  uint8_t source_parent[VSL_LINK_SOURCES];      // jammer: the source that's
+                                 // the group it's in, or 255 for none
+  char source_name[VSL_LINK_SOURCES][VSL_SOURCE_NAME];      // jammer
+  char source_detail[VSL_LINK_SOURCES][VSL_SOURCE_DETAIL];  // jammer: the
+                                 // voice it's playing, say
   float audio[VSL_LINK_FRAMES][VSL_LINK_CHANNELS];
 } VslLink;
 
@@ -75,6 +98,9 @@ typedef struct {
 static VslLink* vsl_link;
 static _Atomic bool vsl_link_active;
 static char vsl_link_device[256];  // the one it's through; main thread
+
+// mixsources.h's: what's on the stems and how each is trimmed, into the link.
+static void sources_publish(VslLink* link);
 
 static VslLink* vsl_link_map(void) {
   int fd = shm_open(VSL_LINK_NAME, O_RDWR | O_CREAT, 0600);
@@ -113,6 +139,9 @@ static void vsl_link_choose(const char* device) {
   bool on = device && vsl_link_is_device(device);
   snprintf(vsl_link_device, sizeof(vsl_link_device), "%s", on ? device : "");
   if (on && !vsl_link) vsl_link = vsl_link_map();
+  // Jammer's trims are the ones that count: whatever was moved over there
+  // while it played somewhere else is replaced.
+  if (on && vsl_link) sources_publish(vsl_link);
   atomic_store_explicit(&vsl_link_active, on && vsl_link,
                         memory_order_release);
 }

@@ -390,13 +390,10 @@ static int drone_voice_for_note(int note) {
   return -1;
 }
 
-// The Breath Gate's own voices, in place of a pad, on the home row: the
-// percussion the breath plays by moving (macapi.h), then the
-// voices for builds and drops (see the README's "Builds and drops").  And
-// the shakers, on J and K: modifier keys, but DOWNBEAT and UPBEAT mean
-// nothing to a drone.  Its
-// pads are on the row below (BREATH_PADS), so the two kinds are a row each
-// rather than mixed; the other drones keep all ten pads where they are.
+// The Breath Gate's voices, on the home row: the percussion the breath
+// plays by moving (macapi.h), then the Noise Riser, for builds and drops (see
+// the README's "Builds and drops").  And the shakers, on J and K: modifier
+// keys, but DOWNBEAT and UPBEAT mean nothing to it.
 //
 //   Brushes         a jazz kit's brushes, on J: blowing stirs them round
 //                   the head, faster and louder the harder you blow
@@ -405,17 +402,15 @@ static int drone_voice_for_note(int note) {
 //                   grid, 16ths or three a beat in jig time, its jingles
 //                   shaken harder the harder you blow (macapi.h)
 //   Noise Riser     noise through a filter the breath opens (macapi.h)
-//   Wobble          a saw bass on the bass note, its filter swinging on the
-//                   beat's grid, 1-4 times a beat the harder you blow
 //
-// None of them is the Breath Gate's own fluidsynth channel, so they don't get
-// in each other's way, or the pad's: they're layers, switched on and off one
-// by one, and any of them can play together, over the pad or without one.
-// The pad is the one voice that uses the channel, so there's only ever one;
-// its key again lets go of it, for the layers on their own.
+// They're the Mac's own sound, all percussion, and layers: switched on and
+// off one by one, and any of them can play together.  That's all the Breath
+// Gate plays.  It used to have a pad under them as well, a drone chord on
+// its fluidsynth channel that the breath let through, picked from the row
+// below, and a Wobble bass on H; it's still a drone to everything that asks
+// (is_drone), with a channel that nothing plays on.
 enum {
   BREATH_LAYER_RISER = 1 << 1,
-  BREATH_LAYER_WOBBLE = 1 << 2,
   BREATH_LAYER_GUIRA = 1 << 3,
   BREATH_LAYER_GUIRO = 1 << 4,
   BREATH_LAYER_WASHBOARD = 1 << 5,
@@ -432,34 +427,15 @@ static const struct {
   {'D', BREATH_LAYER_GUIRO,      "Guiro",        BREATH_FX_GUIRO},
   {'F', BREATH_LAYER_WASHBOARD,  "Wash\nboard",  BREATH_FX_WASHBOARD},
   {'G', BREATH_LAYER_RISER,      "Noise\nRiser", BREATH_FX_RISER},
-  {'H', BREATH_LAYER_WOBBLE,     "Wobble",       BREATH_FX_WOBBLE},
   {'J', BREATH_LAYER_BRUSHES,    "Brushes",      BREATH_FX_BRUSH},
   {'K', BREATH_LAYER_TAMB_SHAKE, "Tamb\nShake",  BREATH_FX_TAMB},
 };
 
-// And its pads, on the row below: seven of the drones' ten, by program, so
-// their levels and labels are the drones'.  Polysynth, Halo Pad and Sweep
-// Pad are where they are on every drone; the rest fill in around them.
-static const struct {
-  char note;
-  int program;
-} BREATH_PADS[] = {
-  {'Z', 50}, {'X', 90}, {'C', 94}, {'V', 95}, {'B', 54}, {'N', 62},
-  {'M', 18},
-};
-#define N_BREATH_PADS ((int)(sizeof(BREATH_PADS) / sizeof(BREATH_PADS[0])))
-
 // The DRONE_VOICES entry on this key for this drone, or -1: the Breath
-// Gate's are on its own keys.
+// Gate has no pads.
 static int drone_voice_for(int endpoint, int note) {
-  if (endpoint != ENDPOINT_BREATH) return drone_voice_for_note(note);
-  for (int i = 0; i < N_BREATH_PADS; i++) {
-    if (BREATH_PADS[i].note != note) continue;
-    for (int v = 0; v < N_DRONE_VOICES; v++) {
-      if (DRONE_VOICES[v].program == BREATH_PADS[i].program) return v;
-    }
-  }
-  return -1;
+  if (endpoint == ENDPOINT_BREATH) return -1;
+  return drone_voice_for_note(note);
 }
 #define N_BREATH_VOICES \
   ((int)(sizeof(BREATH_VOICES) / sizeof(BREATH_VOICES[0])))
@@ -472,7 +448,7 @@ static int breath_voice_for_note(int note) {
   return -1;
 }
 
-// The Breath Gate's voice with no pad, just its layers.  Negative, so it
+// The Breath Gate's voice, always: no pad, just its layers.  Negative, so it
 // can't be taken for a program.
 #define VOICE_BREATH_NO_PAD (-1)
 
@@ -714,10 +690,6 @@ bool kick_duck;
 // treble; not blowing, they leave it as it was.  update_breath_fx adds the Breath Gate's percussion to
 // them.  All the Mac's audio's, through breath_hook.
 unsigned breath_fx;
-// The Breath Gate's chord is let go when the breath comes to rest, and not
-// struck again -- not even for a new chord -- until the breath next opens
-// the gate: see breath_gate_breath.
-bool breath_gate_rested = true;
 static void (*breath_hook)(int breath, unsigned fx) = NULL;
 // Which endpoints have TB on, a bit each, for the Mac's audio to send to the
 // talkbox (macapi.h).
@@ -1452,7 +1424,6 @@ void clear_status() {
   jig_time = false;
   kick_duck = false;
   breath_fx = 0;
-  breath_gate_rested = true;
   update_breath_fx();
   allow_all_drums_downbeat = false;
 
@@ -1558,23 +1529,8 @@ void update_breath_fx(void) {
   if (kit_gain_hook) kit_gain_hook(kit_gain());
 }
 
-// Every breath after a rest starts the Breath Gate's chord afresh, so the
-// gate opens on the pad's attack rather than onto a note that's been
-// sounding all along behind it.  Coming to rest lets it go; opening the gate
-// again strikes it.  Pulsing without coming to rest just chops it.
-void breath_gate_breath(void) {
-  double blown = breath_blown(breath);
-  if (!breath_gate_rested && blown == 0) {
-    breath_gate_rested = true;
-    drone_endpoint_off(ENDPOINT_BREATH);
-  } else if (breath_gate_rested && blown > BREATH_GATE_OPEN) {
-    breath_gate_rested = false;
-    update_bass(/*force_refresh=*/true);
-  }
-}
-
 // A layer key on the Breath Gate: switch that layer on or off, alongside the
-// others and the pad.
+// others.
 void toggle_breath_layer(unsigned layer) {
   c->breath_layers ^= layer;
   update_breath_fx();
@@ -2445,7 +2401,6 @@ void update_bass(bool force_refresh) {
 
     if (!c->on[endpoint]) continue;
     if (is_breath_percussion(c->voices[endpoint])) continue;
-    if (endpoint == ENDPOINT_BREATH && breath_gate_rested) continue;
     if (current_note[endpoint] == note_out &&
         !(drum_chooses_notes && c->shorter[endpoint])) continue;
     if (endpoint == ENDPOINT_JAWHARP &&
@@ -2707,14 +2662,7 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
   if (is_drone(c->selected_endpoint)) {
     int index = drone_voice_for(c->selected_endpoint, note_in);
     if (index >= 0) {
-      int program = DRONE_VOICES[index].program;
-      // On the Breath Gate the pad's key again lets go of it, leaving the
-      // layers on their own.
-      if (c->selected_endpoint == ENDPOINT_BREATH &&
-          c->voices[ENDPOINT_BREATH] == program) {
-        program = VOICE_BREATH_NO_PAD;
-      }
-      select_voice(c, program);
+      select_voice(c, DRONE_VOICES[index].program);
       return;
     }
     if (is_voice_key(note_in)) return;
@@ -3066,7 +3014,6 @@ void handle_cc(unsigned int cc, unsigned int val) {
   breath = val;
   breath_heard = true;
   update_breath_fx();
-  breath_gate_breath();
 
   // pass other control change to all synths that care about it:
   for (int endpoint = 0; endpoint < N_ENDPOINTS; endpoint++) {

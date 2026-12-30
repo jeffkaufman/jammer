@@ -24,6 +24,7 @@ SOUNDFONT_POOL := http://deb.debian.org/debian/pool/main/f/fluid-soundfont/
 
 # macapi.h and the files it's made of.
 MACAPI := macapi.h sweeps.h breathperc.h feet.h builds.h svf.h vsllink.h rigmode.h \
+          mixsources.h \
           common.h
 
 MAC_SRCS := jammer-mac.m $(MACAPI) keylayout.h keypad.h fkeys.h render.h \

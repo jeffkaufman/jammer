@@ -1183,10 +1183,19 @@ static void mando_add(float** out, int nout, int len) {
   float* own = talkbox ? talkbox_bus[1] : out[BUS_MANDOLIN];
   float* voices = out[BUS_SYNTHS];
   float gain = atomic_load_explicit(&mando_gain, memory_order_relaxed);
+  // Their sources' trims (mixsources.h): the mandolin's on its stem only.
+  float own_trim = talkbox ? 1 : source_gain(MIX_MANDOLIN);
+  float voices_trim = source_gain(MIX_MANDO_VOICES);
+  float own_peak = 0, voices_peak = 0;
   for (int i = 0; i < len; i++) {
-    own[i] += gain * mando_block[i];
-    voices[i] += gain * mando_voice_block[i];
+    float dry = gain * mando_block[i], voiced = gain * mando_voice_block[i];
+    if (fabsf(dry) > own_peak) own_peak = fabsf(dry);
+    if (fabsf(voiced) > voices_peak) voices_peak = fabsf(voiced);
+    own[i] += dry * own_trim;
+    voices[i] += voiced * voices_trim;
   }
+  if (!talkbox) source_meter(MIX_MANDOLIN, own_peak);
+  source_meter(MIX_MANDO_VOICES, voices_peak);
   if (talkbox) out_limit(&mando_talkbox_limiter, own, len, mando_rate);
   mando_block_len = 0;
 }
