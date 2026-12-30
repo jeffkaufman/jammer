@@ -207,9 +207,9 @@ static int whistle_list_input_devices(WhistleInputDevice* out, int max) {
 // pointed at them -- so the interface wins if it is plugged in.  Same
 // arrangement as resolve_audio_device on the output side, matched the same
 // way: an exact name or any substring of one, so "Scarlett" finds "Scarlett
-// 2i2 USB".  Then an AudioBox 1818VSL, which is the other interface the rig
-// runs on: inputs 1 and 2 are the same on both.  The 1818 comes first when
-// the output is playing into VSL Mixer through it (vsllink.h).
+// 2i2 USB".  Then an AudioBox 1818VSL or an M4, which are the interfaces the
+// rig runs on through VSL Mixer (vsllink.h), and the one it's playing through
+// comes before anything.  Input 1 is the microphone on all of them.
 #define WHISTLE_PREFERRED_INPUT "Scarlett"
 
 // kAudioObjectUnknown if nothing matches, which is not a failure -- it just
@@ -221,14 +221,15 @@ static AudioDeviceID whistle_preferred_input(char* name_out,
 
   WhistleInputDevice devices[WHISTLE_MAX_INPUT_DEVICES];
   int count = whistle_list_input_devices(devices, WHISTLE_MAX_INPUT_DEVICES);
-  // Playing into VSL Mixer, the 1818's inputs are the rig's, whatever else
+  // Playing into VSL Mixer, that box's inputs are the rig's, whatever else
   // is plugged in.
   bool linked = atomic_load_explicit(&vsl_link_active, memory_order_relaxed);
   for (int pass = linked ? 0 : 1; pass < 4; pass++) {
     for (int i = 0; i < count; i++) {
-      bool hit = pass == 1 ? strcmp(devices[i].name, wanted) == 0
+      bool hit = pass == 0 ? strcmp(devices[i].name, vsl_link_device) == 0
+               : pass == 1 ? strcmp(devices[i].name, wanted) == 0
                : pass == 2 ? strstr(devices[i].name, wanted) != NULL
-                           : strstr(devices[i].name, VSL_LINK_DEVICE) != NULL;
+                           : vsl_link_is_device(devices[i].name);
       if (hit) {
         if (name_out) snprintf(name_out, name_out_len, "%s", devices[i].name);
         return devices[i].id;
@@ -531,8 +532,9 @@ static void whistle_prepare_list(UInt32 frames) {
 
 // Only channel 0 carries the whistle.  Everything else the device offers is
 // kept out of it rather than mixed in, so an interface with a guitar in
-// input 2 doesn't confuse the detector -- but channel 1 goes along beside
-// it, for the vocal effects to take if they're asked to (whistle_fx_mic).
+// input 2 doesn't confuse the detector -- but the mandolin's, channel 1 unless
+// the rig's mode has it elsewhere (rigmode.h), goes along beside it, for the
+// vocal effects to take if they're asked to (whistle_fx_mic).
 static OSStatus whistle_capture(void* context,
                                 AudioUnitRenderActionFlags* flags,
                                 const AudioTimeStamp* timestamp,
@@ -547,10 +549,14 @@ static OSStatus whistle_capture(void* context,
                       whistle_capture_list) != noErr) {
     return noErr;
   }
+  const RigMode* r = rig();
+  float* second = whistle_capture_channels > r->mando_input
+    ? (float*)whistle_capture_list->mBuffers[r->mando_input].mData : NULL;
+  if (second && r->mando_gain != 1) {
+    for (UInt32 i = 0; i < frames; i++) second[i] *= r->mando_gain;
+  }
   whistle_push_input(
-    (const float*)whistle_capture_list->mBuffers[0].mData,
-    whistle_capture_channels > 1
-      ? (const float*)whistle_capture_list->mBuffers[1].mData : NULL,
+    (const float*)whistle_capture_list->mBuffers[0].mData, second,
     (int)frames);
   return noErr;
 }

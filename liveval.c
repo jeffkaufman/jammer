@@ -418,7 +418,15 @@ static void run(const char* arg, bool verbose, Score* total) {
            arg);
   if (eq) snprintf(spec, sizeof(spec), "%s", eq + 1);
   char path[1200];
+  // The number before it depends on how many tracks there are.
   snprintf(path, sizeof(path), "%s/09 In 1 (jack).wav", dir);
+  DIR* listing = opendir(dir);
+  for (struct dirent* e; listing && (e = readdir(listing));) {
+    if (strstr(e->d_name, " In 1 (jack).wav")) {
+      snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+    }
+  }
+  if (listing) closedir(listing);
   long long n;
   double rate;
   float* x = read_wav_any(path, &n, &rate);

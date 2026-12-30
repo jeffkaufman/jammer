@@ -18,6 +18,7 @@
 
 #include "common.h"
 #include "vsllink.h"
+#include "rigmode.h"
 
 // The endpoint a channel belongs to: its own, for the endpoints, or the
 // drone's, for a voice channel.
@@ -980,9 +981,9 @@ int list_audio_devices(char names[][256], int max_names) {
 }
 
 // Accepts an exact device name or any substring of one, so "Scarlett" finds
-// "Scarlett 2i2 USB".  If nothing matches, an AudioBox 1818VSL stands in --
-// it's the other interface the rig runs on, through VSL Mixer (vsllink.h) --
-// and failing that, "default".
+// "Scarlett 2i2 USB".  If nothing matches, an AudioBox 1818VSL or an M4 stands
+// in -- they're the interfaces the rig runs on through VSL Mixer (vsllink.h)
+// -- and failing that, "default".
 void resolve_audio_device(const char* wanted, char* out, size_t out_len) {
   snprintf(out, out_len, "default");
   if (!wanted || !*wanted) return;
@@ -1002,7 +1003,7 @@ void resolve_audio_device(const char* wanted, char* out, size_t out_len) {
     }
   }
   for (int i = 0; i < n; i++) {
-    if (strstr(names[i], VSL_LINK_DEVICE) != NULL) {
+    if (vsl_link_is_device(names[i])) {
       printf("no audio device matching \"%s\"; using %s\n", wanted,
              names[i]);
       snprintf(out, out_len, "%s", names[i]);
@@ -1014,10 +1015,12 @@ void resolve_audio_device(const char* wanted, char* out, size_t out_len) {
 
 // Whether the keys' stem has an output to itself, for whether the Keyboard
 // starts on (jammermidilib.h's keyboard_starts_on_hook): into VSL Mixer it's
-// an input of its own.  Every device is opened as a stereo pair so far,
-// where it shares the right; one opened with five outputs would count too.
+// a channel of its own, unless the mode has the keyboard playing its own
+// sound (rigmode.h).  Every other device is opened as a stereo pair, where it
+// shares the right.
 static bool keys_own_output(void) {
-  return atomic_load_explicit(&vsl_link_active, memory_order_relaxed);
+  return atomic_load_explicit(&vsl_link_active, memory_order_relaxed) &&
+    rig()->keyboard;
 }
 
 // Swap the output device without disturbing the synth, so notes that are

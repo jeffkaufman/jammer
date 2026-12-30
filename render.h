@@ -449,8 +449,14 @@ static int render_main(int argc, const char** argv, const char* soundfont) {
   if (!out_dir) out_dir = dir;
 
   char jack1[1024], jack2[1024], midi[1024];
-  if (!render_find(dir, "In 1 (jack).wav", jack1, sizeof jack1) ||
-      !render_find(dir, "In 2 (jack).wav", jack2, sizeof jack2)) {
+  bool have_mic = render_find(dir, "In 1 (jack).wav", jack1, sizeof jack1);
+  bool have_mando = render_find(dir, "In 2 (jack).wav", jack2, sizeof jack2);
+  // In mode C the mandolin is on input 3, and 2 isn't jammer's.
+  if (!have_mando) {
+    have_mando = render_find(dir, "In 3 (jack).wav", jack2, sizeof jack2);
+    if (have_mando) atomic_store(&rig_mode, RIG_C);
+  }
+  if (!have_mic || !have_mando) {
     printf("%s has no \"In 1 (jack).wav\" and \"In 2 (jack).wav\": was it "
            "recorded in VSL Mixer with Jammer linked?\n", dir);
     return 1;
@@ -533,6 +539,7 @@ static int render_main(int argc, const char** argv, const char* soundfont) {
                                                           : RENDER_CHUNK);
     render_read(in1, a, chunk);
     render_read(in2, b, chunk);
+    for (UInt32 i = 0; i < chunk; i++) b[i] *= rig()->mando_gain;
     for (UInt32 i = 0; i < chunk; i += RENDER_BLOCK) {
       int n = (int)(chunk - i < RENDER_BLOCK ? chunk - i : RENDER_BLOCK);
       double t = (double)(done + i) / rate;

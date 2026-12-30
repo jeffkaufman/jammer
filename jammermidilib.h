@@ -1373,6 +1373,24 @@ void clear_endpoint() {
 // playing its own sound out of its own jacks.
 static bool (*keyboard_starts_on_hook)(void) = NULL;
 
+// Whether jammer has to play all the drums, because the pedals' own kit isn't
+// plugged in (rigmode.h).  Then the drum starts on, and on fluidsynth's
+// Standard set rather than the Feet, which only go with that kit.
+static bool (*all_drums_hook)(void) = NULL;
+
+// What's on after a reset, or when the rig's mode changes.  It leaves the
+// drum as it is unless `drums`.
+static void start_rig_endpoints(bool drums) {
+  bool keyboard = keyboard_starts_on_hook && keyboard_starts_on_hook();
+  if (!keyboard) endpoint_notes_off(ENDPOINT_KEYBOARD);
+  c->on[ENDPOINT_KEYBOARD] = keyboard;
+  if (!drums) return;
+  bool all = all_drums_hook && all_drums_hook();
+  if (!all) endpoint_notes_off(ENDPOINT_DRUM);
+  c->on[ENDPOINT_DRUM] = all;
+  select_drum_kit(all || !feet_hook ? KIT_RIM : KIT_FEET);
+}
+
 void clear_configuration() {
   for (int i = 0; i < N_ENDPOINTS; i++) {
     c->volume_deltas[i] = 0;
@@ -1381,11 +1399,10 @@ void clear_configuration() {
     c->selected_endpoint = i;
     clear_endpoint();
   }
-  // The Keyboard starts on, the one endpoint that does, where it has an
-  // output of its own (keyboard_starts_on): it's the piano, which is there
-  // to be played, as the mandolin is.
-  c->on[ENDPOINT_KEYBOARD] =
-    keyboard_starts_on_hook && keyboard_starts_on_hook();
+  // The Keyboard starts on, where it has an output of its own: it's the
+  // piano, which is there to be played, as the mandolin is.  Nothing else
+  // does, but the drum if it's all the drums there are.
+  start_rig_endpoints(true);
   // The loop above leaves the selection on whatever it cleared last, so say
   // what we actually want to start on.
   c->selected_endpoint = ENDPOINT_FOOTBASS;

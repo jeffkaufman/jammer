@@ -564,8 +564,9 @@ It's an endpoint like the others -- toggled, shift-selected, `-`/`=` for
 its volume -- but with a stem of its own, the keys' ([Audio
 output](#audio-output)), and neither Kick Duck nor the breath sweeps touch
 it.  After a reset it's on only where that stem has an output to itself,
-which so far means playing into VSL Mixer: sharing an output it would be
-doubling a keyboard that's playing its own sound out of its own jacks.
+which means playing into VSL Mixer, in any mode but E: sharing an output it
+would be doubling a keyboard that's playing its own sound out of its own
+jacks.
 
 ### The P-85's voices
 
@@ -1138,7 +1139,7 @@ sound person would want a fader for (`endpoint_stem` in `macapi.h`):
 Into VSL Mixer (below) each is an input of its own.  Otherwise they're put
 on the device's outputs (`stem_output`), each output through a limiter:
 with five or more, one each in that order; with four, the keys share the
-mandolin's; with two -- which is how every device is opened so far -- the
+mandolin's; with two -- which is how every device is opened -- the
 bass and the synths are on the left and the mandolin, the drums and the keys
 on the right, which is what the other musician's monitor wants and how the
 rig ran for years.
@@ -1150,27 +1151,48 @@ the built-in speakers.
 
 #### Into VSL Mixer
 
-With an AudioBox 1818VSL, the box is a mixer: VSL Mixer
-(`~/code/vsl1818/VSLMixer`) does the mixing on the Mac.  Choose the 1818 as
-the output -- or leave it on the Scarlett, which falls back to the 1818 when
-it isn't plugged in -- and jammer plays its five stems into VSL
-Mixer's inputs 1 to 5 instead of out of the 1818's jacks, so each gets the
-mixer's EQ and compression and can go to any output: one each for a sound
-person, and as much of each as a monitor mix wants, from a phone.  The
-audio row says "→ VSL Mixer in 1-5".  VSL Mixer has to have **Inputs 1–5
-from Jammer** on in its Setup.  It adds its own jack 4 to the drums, for the
-DTX's own sound.  The microphone side needs nothing special: jammer listens
-to the 1818's inputs 1 and 2 itself, as it would the Scarlett's.  The
-talkbox keeps its own device.
+With an AudioBox 1818VSL or a MOTU M4, the box is a mixer: VSL Mixer
+(`~/code/vsl1818/VSLMixer`) does the mixing on the Mac.  Jammer plays its five
+stems into channels of VSL Mixer's own, beside its jacks', instead of out of
+the box, so each gets the mixer's EQ and compression and can go to any output:
+one each for a sound person, and as much of each as a monitor mix wants, from
+a phone.  The audio row says "→ VSL Mixer" and the mode.  The microphone side
+needs nothing special: jammer listens to the box's inputs itself, as it would
+the Scarlett's.  The talkbox keeps its own device.
+
+**The Rig menu** picks the setup, and VSL Mixer loads the routing for it:
+
+| | |
+|---|---|
+| A | 1818: we run mains and monitors |
+| B | 1818: we run our monitors, and the venue runs mains |
+| C | M4: we run everything; for when the venue's board or the 1818 dies |
+| D | M4: the venue runs everything, and the piano is jammer's |
+| E | M4: the venue runs everything, and the piano is the keyboard's own |
+
+Under them the menu lists what goes in and comes out of each jack in the mode
+it's in, leaving out the spares.  All of them are in VSL Mixer's README, under
+Modes.  The microphone
+is always in input 1, and the mandolin in 2, except in C: there it's in 3, a
+line input, and turned up 18dB to make up for it (a guess; `RIG_MODES` in
+`rigmode.h`).  C also has no jack for the DTX's own sound, so the drum starts
+on, on the Rim kit from fluidsynth's Standard set.  The Keyboard starts on in
+all of them but E.
+
+VSL Mixer has to be running.  If there's anything on its board but a mode as
+it loads, jammer asks before replacing it, and the old one is kept there as
+the scene "Previous".  Jammer goes by whatever mode VSL Mixer says it's in, so
+loading an old scene there brings jammer back with it.  Choosing some other
+device from Audio Output leaves VSL Mixer; choosing the mode again goes back.
 
 The two apps share a ring in memory (`vsllink.h`; the same layout is in VSL
-Mixer's `Engine/jammer_link.h`).  Jammer still opens the 1818 for output,
+Mixer's `Engine/jammer_link.h`).  Jammer still opens the box for output,
 which keeps it on the box's clock so the ring never drifts, but writes
 silence there.  VSL Mixer reads a block or two behind: with jammer at 64
 frames and the mixer at 32, about 2.7ms on top of jammer's own.
 
-Recording in VSL Mixer with this on keeps what jammer was fed: the 1818's
-real inputs 1 and 2, every MIDI device, and what's done on the laptop.
+Recording in VSL Mixer with this on keeps what jammer was fed: the box's
+real inputs that it hears, every MIDI device, and what's done on the laptop.
 That last comes from jammer, as a virtual MIDI source, "Jammer Keys", so it
 lands in the same MIDI file as the pedals, in time with the audio:
 

@@ -146,7 +146,8 @@ typedef struct {
   MidiActivity midi[N_SOURCE_KINDS];
   uint64_t now_ns;
   char audio_device[256];
-  bool audio_to_vsl;   // into VSL Mixer's inputs 1-2 (vsllink.h)
+  bool audio_to_vsl;   // into VSL Mixer (vsllink.h)
+  int rig_mode;        // RIG_*
   char output_rate_note[200];  // why not on the device asked for (output_rate_ok)
   int output_reopens;          // by the watchdog
   int output_stalled_s;        // not asking for audio, for this long
@@ -242,6 +243,7 @@ static void take_snapshot(Snapshot* s) {
   snprintf(s->audio_device, sizeof(s->audio_device), "%s", audio_device);
   s->audio_to_vsl =
     atomic_load_explicit(&vsl_link_active, memory_order_relaxed);
+  s->rig_mode = atomic_load_explicit(&rig_mode, memory_order_relaxed);
   snprintf(s->output_rate_note, sizeof(s->output_rate_note), "%s",
            output_rate_note);
   s->output_reopens = output_reopens;
@@ -1002,7 +1004,10 @@ static CGFloat text_width(NSString* s, NSFont* font) {
   NSMutableString* audio = [NSMutableString
     stringWithFormat:@"♪ %@%@   vol %3d%%%@",
                      @(snapshot.audio_device),
-                     snapshot.audio_to_vsl ? @" → VSL Mixer in 1-5" : @"",
+                     !snapshot.audio_to_vsl ? @""
+                       : snapshot.rig_mode == RIG_NONE ? @" → VSL Mixer"
+                       : [NSString stringWithFormat:@" → VSL Mixer, mode %c",
+                          'A' + snapshot.rig_mode - RIG_A],
                      (int)(snapshot.gain * 100 + 0.5),
                      snapshot.output_rate_note[0]
                        ? [NSString stringWithFormat:@"   (%@)",
@@ -1036,7 +1041,7 @@ static CGFloat text_width(NSString* s, NSFont* font) {
                             snapshot.mando_on ? "on " : "off",
                             snapshot.mando_talkbox ? @" → talkbox" : @""];
   if (!snapshot.mando_has_input) {
-    [mando appendString:@"  no input 2"];
+    [mando appendString:@"  no input"];
   } else {
     char voices[96] = "";
     for (int v = 0; v < N_MANDO_VOICES; v++) {
@@ -1832,6 +1837,7 @@ static void flash_from_speech(int key) {
 @property(strong) NSWindow* window;
 @property(strong) JammerView* view;
 @property(strong) NSMenu* audioMenu;
+@property(strong) NSMenu* rigMenu;
 @property(strong) NSMenuItem* volumeItem;
 @property(strong) NSSlider* volumeSlider;
 @property(strong) NSMenuItem* altVolumeItem;
@@ -1955,6 +1961,7 @@ static void flash_from_speech(int key) {
                                   repeats:YES
                                     block:^(NSTimer* t) {
     [self checkAudioIsMoving];
+    [self followRigMode];
   }];
   // Plugging and unplugging arrives as a burst of changes, so wait for it to
   // settle and look once.
@@ -2128,6 +2135,120 @@ static void flash_from_speech(int key) {
                                           forKey:@"audioDevice"];
   [self rebuildAudioMenu];
   [self followOutputWithInput];
+}
+
+// ---------------------------------------------------------------------------
+// The Rig menu: the setups in rigmode.h.  VSL Mixer loads the routing, over
+// the link in vsllink.h, and jammer follows the mode it says it's in, so the
+// two can't end up in different ones, and going back to an old scene there
+// brings jammer back with it.
+// ---------------------------------------------------------------------------
+
+- (void)rebuildRigMenu {
+  [self.rigMenu removeAllItems];
+  int mode = vsl_mixer_mode(NULL);
+  for (int i = RIG_A; i < N_RIG_MODES; i++) {
+    NSMenuItem* item = [self.rigMenu addItemWithTitle:@(RIG_MODES[i].label)
+                                               action:@selector(chooseRigMode:)
+                                        keyEquivalent:@""];
+    item.target = self;
+    item.tag = i;
+    item.state = atomic_load(&rig_mode) == i ? NSControlStateValueOn
+                                             : NSControlStateValueOff;
+  }
+  // What to plug in where, in the mode it's in.
+  if (atomic_load(&rig_mode) != RIG_NONE) {
+    [self addRigJacks:rig()->ins title:@"Inputs" prefix:@"In"];
+    [self addRigJacks:rig()->outs title:@"Outputs" prefix:@"Out"];
+  }
+  if (mode < 0) {
+    [self.rigMenu addItem:[NSMenuItem separatorItem]];
+    [self.rigMenu addItemWithTitle:@"VSL Mixer isn't running"
+                            action:nil keyEquivalent:@""];
+  }
+}
+
+- (void)addRigJacks:(const char* const*)jacks title:(NSString*)title
+             prefix:(NSString*)prefix {
+  [self.rigMenu addItem:[NSMenuItem separatorItem]];
+  [self.rigMenu addItemWithTitle:title action:nil keyEquivalent:@""];
+  for (int i = 0; i < 8; i++) {
+    if (!jacks[i]) continue;
+    NSMenuItem* item = [self.rigMenu addItemWithTitle:@"" action:nil
+                                        keyEquivalent:@""];
+    // Not dimmed, as an item that does nothing would be: it's to be read.
+    item.attributedTitle = [[NSAttributedString alloc]
+      initWithString:[NSString stringWithFormat:@"%@ %d: %s", prefix, i + 1,
+                                                jacks[i]]
+          attributes:@{NSFontAttributeName: [NSFont menuFontOfSize:0],
+                       NSForegroundColorAttributeName: NSColor.labelColor}];
+    item.indentationLevel = 1;
+  }
+}
+
+- (void)chooseRigMode:(NSMenuItem*)item {
+  int wanted = (int)item.tag;
+  unsigned flags = 0;
+  int mode = vsl_mixer_mode(&flags);
+  if (mode < 0) {
+    [self talkboxMatchAlert:@"VSL Mixer isn't running"
+                       text:@"It does the routing for this.  Open it, and "
+                             "choose the mode again."];
+    return;
+  }
+  // Already there, but jammer has been moved to some other output.
+  if (mode == wanted &&
+      !atomic_load_explicit(&vsl_link_active, memory_order_relaxed)) {
+    [self adoptRigMode:wanted];
+    return;
+  }
+  if (flags & (VSL_BOARD_TOUCHED | VSL_BOARD_RECORDING)) {
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = [NSString
+      stringWithFormat:@"Replace what's in VSL Mixer with %s?",
+                       RIG_MODES[wanted].label];
+    alert.informativeText = [NSString stringWithFormat:@"%@%@",
+      flags & VSL_BOARD_TOUCHED
+        ? @"Its routing, levels, EQ and names will all be replaced.  They're "
+           "kept as the scene \"Previous\"." : @"",
+      flags & VSL_BOARD_RECORDING ? @"  It's recording, and that will stop."
+                                  : @""];
+    [alert addButtonWithTitle:@"Replace"];
+    [alert addButtonWithTitle:@"Cancel"];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+  }
+  printf("rig: asking VSL Mixer for %s\n", RIG_MODES[wanted].label);
+  vsl_want_mode(wanted);
+}
+
+// Once a second.
+- (void)followRigMode {
+  int mode = vsl_mixer_mode(NULL);
+  if (mode > RIG_NONE && mode < N_RIG_MODES &&
+      mode != atomic_load(&rig_mode)) {
+    [self adoptRigMode:mode];
+  }
+}
+
+- (void)adoptRigMode:(int)mode {
+  bool had_all_drums = rig()->all_drums;
+  atomic_store(&rig_mode, mode);
+  printf("rig: %s\n", rig()->label);
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  [defaults setInteger:mode forKey:@"rigMode"];
+  // The microphone goes with the interface.
+  [defaults removeObjectForKey:@"whistleInput"];
+  [defaults setObject:@(rig()->device) forKey:@"audioDevice"];
+  char resolved[256];
+  resolve_audio_device(rig()->device, resolved, sizeof(resolved));
+  if (strcmp(resolved, audio_device) != 0) open_output(rig()->device);
+  else snprintf(wanted_output, sizeof(wanted_output), "%s", rig()->device);
+  LOCK();
+  start_rig_endpoints(rig()->all_drums != had_all_drums);
+  UNLOCK();
+  [self rebuildAudioMenu];
+  [self followOutputWithInput];
+  [self rebuildWhistleMenu];
 }
 
 // One volume for the whole rig, on top of the per-voice levels -- the knob to
@@ -2963,6 +3084,7 @@ static void flash_from_speech(int key) {
 // ---------------------------------------------------------------------------
 
 - (void)menuNeedsUpdate:(NSMenu*)menu {
+  if (menu == self.rigMenu) [self rebuildRigMenu];
   if (menu == self.fxMenu) [self rebuildFxMenu];
   if (menu == self.mandoMenu) [self rebuildMandoMenu];
 }
@@ -3219,6 +3341,12 @@ static void setup_menu(JammerAppDelegate* delegate) {
   delegate.audioMenu = [[NSMenu alloc] initWithTitle:@"Audio Output"];
   audio_item.submenu = delegate.audioMenu;
 
+  NSMenuItem* rig_item = [NSMenuItem new];
+  [menubar addItem:rig_item];
+  delegate.rigMenu = [[NSMenu alloc] initWithTitle:@"Rig"];
+  delegate.rigMenu.delegate = delegate;
+  rig_item.submenu = delegate.rigMenu;
+
   NSMenuItem* whistle_item = [NSMenuItem new];
   [menubar addItem:whistle_item];
   delegate.whistleMenu = [[NSMenu alloc] initWithTitle:@"Whistle"];
@@ -3255,6 +3383,7 @@ static void install_audio_hooks(void) {
   kick_hook = kick_duck_hit;
   feet_hook = feet_hit;
   keyboard_starts_on_hook = keys_own_output;
+  all_drums_hook = rig_plays_all_drums;
   breath_hook = breath_set;
   breath_gain_hook = breath_gain_set;
   kit_gain_hook = kit_gain_set;
@@ -3510,6 +3639,13 @@ int main(int argc, const char** argv) {
     load_settings();
     log_start();
     ensure_microphone_access();
+
+    // The mode it was last in, until VSL Mixer says otherwise.
+    NSInteger saved_mode =
+      [NSUserDefaults.standardUserDefaults integerForKey:@"rigMode"];
+    if (saved_mode > RIG_NONE && saved_mode < N_RIG_MODES) {
+      atomic_store(&rig_mode, (int)saved_mode);
+    }
 
     // An explicit choice beats the system default, which on a laptop is the
     // built-in speakers -- rarely what you want on stage.
