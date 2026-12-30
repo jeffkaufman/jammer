@@ -451,10 +451,10 @@ static int render_main(int argc, const char** argv, const char* soundfont) {
   char jack1[1024], jack2[1024], midi[1024];
   bool have_mic = render_find(dir, "In 1 (jack).wav", jack1, sizeof jack1);
   bool have_mando = render_find(dir, "In 2 (jack).wav", jack2, sizeof jack2);
-  // In mode C the mandolin is on input 3, and 2 isn't jammer's.
+  // In mode D the mandolin is on input 3, and 2 isn't jammer's.
   if (!have_mando) {
     have_mando = render_find(dir, "In 3 (jack).wav", jack2, sizeof jack2);
-    if (have_mando) atomic_store(&rig_mode, RIG_C);
+    if (have_mando) atomic_store(&rig_mode, RIG_D);
   }
   if (!have_mic || !have_mando) {
     printf("%s has no \"In 1 (jack).wav\" and \"In 2 (jack).wav\": was it "

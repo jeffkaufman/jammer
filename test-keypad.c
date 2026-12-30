@@ -5297,7 +5297,7 @@ static void test_keyboard() {
   full_reset();
 }
 
-// The rig's modes: in C jammer plays all the drums, so the drum starts on, on
+// The rig's modes: in D jammer plays all the drums, so the drum starts on, on
 // the Standard set; and which mode has the Keyboard on, and which jack is the
 // mandolin's.
 static void test_rig_modes() {
@@ -5309,39 +5309,42 @@ static void test_rig_modes() {
   for (int mode = RIG_NONE; mode < N_RIG_MODES; mode++) {
     atomic_store(&rig_mode, mode);
     full_reset();
-    CHECK(c->on[ENDPOINT_KEYBOARD] == (mode != RIG_E),
+    CHECK(c->on[ENDPOINT_KEYBOARD] == (mode != RIG_F),
           "%s: the Keyboard should start %s", rig()->label,
-          mode != RIG_E ? "on" : "off");
-    CHECK(c->on[ENDPOINT_DRUM] == (mode == RIG_C),
+          mode != RIG_F ? "on" : "off");
+    CHECK(c->on[ENDPOINT_DRUM] == (mode == RIG_D),
           "%s: the drum should start %s", rig()->label,
-          mode == RIG_C ? "on" : "off");
-    CHECK((c->drum_voice == KIT_RIM) == (mode == RIG_C || !feet_hook),
+          mode == RIG_D ? "on" : "off");
+    CHECK((c->drum_voice == KIT_RIM) == (mode == RIG_D || !feet_hook),
           "%s: the drum started on kit %d", rig()->label, c->drum_voice);
-    CHECK(rig()->mando_input == (mode == RIG_C ? 2 : 1),
+    CHECK(rig()->mando_input == (mode == RIG_D ? 2 : 1),
           "%s: the mandolin's on input %d", rig()->label,
           rig()->mando_input + 1);
     CHECK(mode == RIG_NONE ||
           (strcmp(rig()->ins[rig()->mando_input], "mandolin") == 0 &&
            strcmp(rig()->ins[0], "microphone") == 0),
           "%s: the menu has something else on jammer's inputs", rig()->label);
+    CHECK(mode == RIG_NONE || (rig()->label[0] == 'A' + mode - RIG_A &&
+                               rig()->label[1] == ':'),
+          "%s: the label should start with its letter", rig()->label);
     CHECK(mode == RIG_NONE || vsl_link_is_device(rig()->device),
           "%s: %s isn't an interface VSL Mixer has", rig()->label,
           rig()->device ? rig()->device : "nothing");
   }
-  // Moving between modes, with no reset: the drum is only touched by C.
-  atomic_store(&rig_mode, RIG_C);
+  // Moving between modes, with no reset: the drum is only touched by D.
+  atomic_store(&rig_mode, RIG_D);
   start_rig_endpoints(true);
   CHECK(c->on[ENDPOINT_DRUM] && c->on[ENDPOINT_KEYBOARD],
-        "going to C should switch the drum and the Keyboard on");
-  atomic_store(&rig_mode, RIG_E);
+        "going to D should switch the drum and the Keyboard on");
+  atomic_store(&rig_mode, RIG_F);
   start_rig_endpoints(true);
   CHECK(!c->on[ENDPOINT_DRUM] && !c->on[ENDPOINT_KEYBOARD],
-        "going from C to E should switch them off");
+        "going from D to F should switch them off");
   c->on[ENDPOINT_DRUM] = true;
-  atomic_store(&rig_mode, RIG_D);
+  atomic_store(&rig_mode, RIG_E);
   start_rig_endpoints(false);
   CHECK(c->on[ENDPOINT_DRUM] && c->on[ENDPOINT_KEYBOARD],
-        "going from E to D should leave the drum be");
+        "going from F to E should leave the drum be");
   CHECK(!vsl_link_is_device("MacBook Pro Speakers") &&
         !vsl_link_is_device("Scarlett 2i2 USB"),
         "only the 1818 and the M4 are VSL Mixer's");

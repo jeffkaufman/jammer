@@ -27,9 +27,13 @@ typedef struct {
   const char* outs[8];
 } RigMode;
 
-enum { RIG_NONE, RIG_A, RIG_B, RIG_C, RIG_D, RIG_E, N_RIG_MODES };
+enum { RIG_NONE, RIG_A, RIG_B, RIG_C, RIG_D, RIG_E, RIG_F, N_RIG_MODES };
 
-// C's mandolin is on one of the M4's line inputs, since the microphone and
+// Where the venue runs mains and the fiddle still comes here -- for our
+// monitors in B, to be recorded in C -- it has to be split on its way: a Y,
+// one side to the venue.
+//
+// D's mandolin is on one of the M4's line inputs, since the microphone and
 // the caller need both its preamps.  8 is 18dB, about what an instrument
 // input would have given it: a guess, not measured.
 static const RigMode RIG_MODES[N_RIG_MODES] = {
@@ -39,18 +43,22 @@ static const RigMode RIG_MODES[N_RIG_MODES] = {
              {"main left", "main right", [6] = "Jeff's monitor",
               "Cecilia's monitor"}},
   [RIG_B] = {"B: 1818, our monitors, venue mains", "1818", 1, 1, true, false,
-             {"microphone", "mandolin", "fiddle", "DTX"},
+             {"microphone", "mandolin", "fiddle (Y to venue)", "DTX"},
              {[1] = "keyboard", "percussion", "mandolin", "bass", "synths",
               "Jeff's monitor", "Cecilia's monitor"}},
-  [RIG_C] = {"C: M4, we run everything (emergency)", "M4", 2, 8, true, true,
+  [RIG_C] = {"C: 1818, venue runs everything (for recording)", "1818", 1, 1,
+             true, false,
+             {"microphone", "mandolin", "fiddle (Y to venue)", "DTX"},
+             {[1] = "keyboard", "percussion", "mandolin", "bass", "synths"}},
+  [RIG_D] = {"D: M4, we run everything (emergency)", "M4", 2, 8, true, true,
              {"microphone", "caller", "mandolin", "fiddle, from the pedals"},
              {"main left", "main right", "Jeff's monitor",
               "Cecilia's monitor"}},
-  [RIG_D] = {"D: M4, venue runs everything, piano from jammer", "M4", 1, 1,
+  [RIG_E] = {"E: M4, venue runs everything, piano from jammer", "M4", 1, 1,
              true, false,
              {"microphone", "mandolin", "DTX"},
              {"keyboard", "percussion", "mandolin", "bass + synths"}},
-  [RIG_E] = {"E: M4, venue runs everything, piano from the keyboard", "M4", 1,
+  [RIG_F] = {"F: M4, venue runs everything, piano from the keyboard", "M4", 1,
              1, false, false,
              {"microphone", "mandolin", "DTX"},
              {"percussion", "mandolin", "bass", "synths"}},

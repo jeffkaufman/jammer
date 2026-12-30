@@ -557,7 +557,7 @@ It's an endpoint like the others -- toggled, shift-selected, `-`/`=` for
 its volume -- but with a stem of its own, the keys' ([Audio
 output](#audio-output)), and neither Kick Duck nor the breath sweeps touch
 it.  After a reset it's on only where that stem has an output to itself,
-which means playing into VSL Mixer, in any mode but E: sharing an output it
+which means playing into VSL Mixer, in any mode but F: sharing an output it
 would be doubling a keyboard that's playing its own sound out of its own
 jacks.
 
@@ -1202,18 +1202,21 @@ the link, and jammer keeps them: VSL Mixer's scenes don't.
 |---|---|
 | A | 1818: we run mains and monitors |
 | B | 1818: we run our monitors, and the venue runs mains |
-| C | M4: we run everything; for when the venue's board or the 1818 dies |
-| D | M4: the venue runs everything, and the piano is jammer's |
-| E | M4: the venue runs everything, and the piano is the keyboard's own |
+| C | 1818: the venue runs everything, and we're there to record |
+| D | M4: we run everything; for when the venue's board or the 1818 dies |
+| E | M4: the venue runs everything, and the piano is jammer's |
+| F | M4: the venue runs everything, and the piano is the keyboard's own |
 
 Under them the menu lists what goes in and comes out of each jack in the mode
 it's in, leaving out the spares.  All of them are in VSL Mixer's README, under
 Modes.  The microphone
-is always in input 1, and the mandolin in 2, except in C: there it's in 3, a
+is always in input 1, and the mandolin in 2, except in D: there it's in 3, a
 line input, and turned up 18dB to make up for it (a guess; `RIG_MODES` in
-`rigmode.h`).  C also has no jack for the DTX's own sound, so the drum starts
+`rigmode.h`).  D also has no jack for the DTX's own sound, so the drum starts
 on, on the Rim kit from fluidsynth's Standard set.  The Keyboard starts on in
-all of them but E.
+all of them but F.  In B and C the venue runs mains but the fiddle still
+comes to the 1818, for our monitors or to be recorded, so it needs a Y on
+its way, one side to the venue: the menu says "fiddle (Y to venue)".
 
 VSL Mixer has to be running.  If there's anything on its board but a mode as
 it loads, jammer asks before replacing it, and the old one is kept there as
