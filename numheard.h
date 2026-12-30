@@ -22,7 +22,9 @@
 // Apple was wrong every time.  And except the near misses, where the fast path
 // was nearly sure of a number but left it to Apple, and Apple didn't hear that
 // number: those are kept even where Apple heard nothing, or nothing like a
-// number, and wait for you too.  Where Apple wrote a word it keeps writing for
+// number, and wait for you too.  So do the ones where Apple wrote more than
+// the one number -- "6 4", "one no" -- since the clip is labeled with only
+// the last number it wrote.  Where Apple wrote a word it keeps writing for
 // the number the fast path took -- "next" or "thanks" for six -- that's
 // taken as agreeing (nh_misheard_as), and nothing's kept.  They're kept to
 // NH_MAX_BYTES in all, the oldest going first.
@@ -439,9 +441,11 @@ static void nh_tick(void) {
 //
 // Then the recordings that are especially unusual, and that nobody has
 // reviewed: ones that sound more like a different word than like any other
-// recording of their own (nr_find_unusual), from numtrain.h's sessions as
+// recording of their own, or that aren't cut as a word is -- too long, too
+// short, a quiet inside (nr_find_unusual) -- from numtrain.h's sessions as
 // well as the clips kept here.  A said-wrong prompt or a cough, learned as
-// the word that was up.  They're found while you go through the rest, since
+// the word that was up; or the right word with a strum or another word
+// attached, which is the right label and still a bad example: delete those.  They're found while you go through the rest, since
 // it's every recording against every other.  A kept clip is relabeled as
 // above; a word in a session gets a "# review" line in the session's .tsv
 // (NrReview), so it's learned as what you said -- or, deleted, not at all --
@@ -454,13 +458,32 @@ static bool nh_reviewed(NSString* tsv) {
   return [tsv containsString:@"\n# reviewed\t"];
 }
 
+// A header line's value from a clip's .tsv, or "".
+static NSString* nh_tsv_value(NSString* text, NSString* key) {
+  for (NSString* line in [text componentsSeparatedByString:@"\n"]) {
+    NSString* prefix = [NSString stringWithFormat:@"# %@\t", key];
+    if ([line hasPrefix:prefix]) return [line substringFromIndex:prefix.length];
+  }
+  return @"";
+}
+
+// Whether Apple wrote more than the one number a clip is labeled with: "6 4",
+// or "one no".  Then the label is only the last number it wrote, and what's
+// in the clip may be two words, or neither.
+static bool nh_apple_unclear(NSString* tsv) {
+  if ([tsv containsString:@"\n0\tother: "]) return false;
+  NSString* apple = [nh_tsv_value(tsv, @"apple")
+    stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+  return [apple containsString:@" "];
+}
+
 // Whether a clip's .tsv is one to review, and so not to learn from yet: the
-// fast path took a number, or nearly did, Apple didn't agree, and you haven't
-// said.
+// fast path took a number, or nearly did, and Apple didn't agree, or Apple
+// heard a number but not that alone; and you haven't said.
 static bool nh_unreviewed(NSString* tsv) {
   return !nh_reviewed(tsv) &&
          (![tsv containsString:@"\n# fast\tnothing\n"] ||
-          [tsv containsString:@"\n# maybe\t"]);
+          [tsv containsString:@"\n# maybe\t"] || nh_apple_unclear(tsv));
 }
 
 // The most unusual recordings to ask about at once.
@@ -474,6 +497,7 @@ static bool nh_unreviewed(NSString* tsv) {
 @property long long end;      // samples
 @property(copy) NSString* learned;  // unusual: what it's been learned as
 @property(copy) NSString* nearest;  // and what it sounds most like
+@property(copy) NSString* odd;      // or what else is unusual about it
 @end
 
 @implementation NhReviewItem
@@ -517,7 +541,20 @@ static NSArray<NhReviewItem*>* nh_find_unusual(void) {
     item.sample = t->sample;
     item.end = t->end;
     item.learned = nh_word_name(t->label);
-    item.nearest = nh_word_name(unusual[i].nearest);
+    int why = unusual[i].why;
+    int ms = (t->n - 2 * NR_PAD) * 10;
+    if (why & NR_ODD_SOUNDS) {
+      item.nearest = nh_word_name(unusual[i].nearest);
+    } else if (why & NR_ODD_GAP) {
+      item.odd = [NSString stringWithFormat:@"has %dms of quiet inside it",
+                  t->gap * 10];
+    } else if (why & NR_ODD_LONG) {
+      item.odd = [NSString stringWithFormat:@"is %dms long", ms];
+    } else if (why & NR_ODD_SHORT) {
+      item.odd = [NSString stringWithFormat:@"is only %dms long", ms];
+    } else {
+      item.odd = @"isn't much like the others";
+    }
     [out addObject:item];
   }
   printf("speech review: %d unusual recordings to ask about\n", n);
@@ -545,15 +582,6 @@ static NSArray<NSString*>* nh_to_review(void) {
     if (text && nh_unreviewed(text)) [out addObject:file.path];
   }
   return [out sortedArrayUsingSelector:@selector(compare:)];
-}
-
-// A header line's value from a clip's .tsv, or "".
-static NSString* nh_tsv_value(NSString* text, NSString* key) {
-  for (NSString* line in [text componentsSeparatedByString:@"\n"]) {
-    NSString* prefix = [NSString stringWithFormat:@"# %@\t", key];
-    if ([line hasPrefix:prefix]) return [line substringFromIndex:prefix.length];
-  }
-  return @"";
 }
 
 // Give the clip at `tsv` the label `label`, and mark it reviewed.
@@ -735,6 +763,9 @@ static void nh_relabel(NSString* tsv, NSString* label) {
     self.heard.stringValue = [NSString stringWithFormat:
       @"Unusual: learned as “%@”, but sounds most like “%@”", item.learned,
       item.nearest];
+  } else if (item.odd) {
+    self.heard.stringValue = [NSString stringWithFormat:
+      @"Unusual: learned as “%@”, but %@", item.learned, item.odd];
   } else {
     NSString* maybe = nh_tsv_value(text, @"maybe");
     NSString* apple = nh_tsv_value(text, @"apple");

@@ -42,11 +42,28 @@
 // goes almost at once; "si" of "six" is nearest to "six", which waits for
 // its "s", and then it's the whole word that's matched.
 //
+// The wait is never more than `max_wait`, though.  The recordings kept from
+// the rig in use (numheard.h) have the band in them, and a strum just after a
+// word is a gap inside it to the detector: with those learned, "one" was
+// waiting 140ms and "four" 160ms, where the sessions alone say 40ms and
+// 120ms.  And the waiting wasn't buying anything: with every recording
+// tested against the others, 60ms at most got as many right as 180ms did
+// (378 of 410 against 374, and no more wrong or false).
+//
 // It's the nearest recording that decides, and some recordings are of words
 // that aren't numbers ("fine", "set", "sing", "press"...), so a word that
-// sounds more like one of those than like any number is nothing.  And the
-// utterance must follow `pre_quiet` of quiet, so the "two" of "press room
-// two" can't count even if there's a gap before it.
+// sounds more like one of those than like any number is nothing.  How near
+// is near enough depends on what else it could be: within `accept` of a
+// number, or within `far_accept` if nothing else is within `far_margin` of
+// that.  A word said on a different day, or with the band playing, is often
+// past `accept` from every recording of it and still nothing like anything
+// else -- "four" at 1.64 with the next nearest at 2.22 -- and those were half
+// of what was missed.
+//
+// And the utterance must follow `pre_quiet` of quiet, so the "two" of "press
+// room two" can't count even if there's a gap before it.  120ms: at 300ms a
+// number said straight after another, or after a breath, was let go, and no
+// more of the phrases and talking in the sessions got through at 120ms.
 //
 // Plain C, so numrec-eval.c can run recordings through exactly this.  Not
 // realtime: it runs on the speech queue.
@@ -87,14 +104,18 @@ typedef struct {
   int max_back;      // how far before the trigger an utterance can start
   float accept;      // farther than this from every number is nothing
   float margin;      // the runner-up must be at least this much farther
+  float far_accept;  // ... or it's this near, and the runner-up
+  float far_margin;  // at least this much farther
+  int max_wait;      // the most frames of quiet any number waits for
   float room_db;     // the room's noise, RMS dBFS, before anything's heard
 } NrParams;
 
 static NrParams nr_default_params(float trigger_db) {
   return (NrParams){
     .trigger_db = trigger_db, .floor_db = -60, .noise_db = 20, .rel_db = 20,
-    .hangover = 4, .end_hangover = 18, .pre_quiet = 30, .max_back = 30,
-    .accept = 1.6f, .margin = 0.05f, .room_db = -70,
+    .hangover = 4, .end_hangover = 18, .pre_quiet = 12, .max_back = 30,
+    .accept = 1.6f, .margin = 0.05f, .far_accept = 2.2f, .far_margin = 0.4f,
+    .max_wait = 6, .room_db = -70,
   };
 }
 
@@ -452,7 +473,8 @@ static int nr_int_cmp(const void* a, const void* b) {
 // deviation 1, over the numbers' frames, so that no one of them counts for
 // more just by varying more.  And each word's wait: 20ms more than the
 // longest gap in 90% of its recordings, since the longest of all is usually
-// a breath or a click after it rather than part of it.
+// a breath or a click after it rather than part of it, and never more than
+// max_wait.
 static void nr_model_finish(NrModel* m, const NrParams* p) {
   for (int l = 0; l < NR_N_LABELS; l++) {
     int gaps[1024], n = 0;
@@ -466,6 +488,7 @@ static void nr_model_finish(NrModel* m, const NrParams* p) {
     }
     if (wait < p->hangover) wait = p->hangover;
     if (wait > p->end_hangover) wait = p->end_hangover;
+    if (l != NR_OTHER && wait > p->max_wait) wait = p->max_wait;
     m->wait[l] = wait;
   }
   double sum[NR_DIM] = {0}, sq[NR_DIM] = {0};
@@ -533,24 +556,57 @@ static float nr_dtw(const NrFrame* a, int n, const NrFrame* b, int m) {
 // or, for something that isn't a number, a number near enough to be taken
 // for it.  Said wrong to its prompt, a cough, or just odd, and either way
 // it's moving what the recognizer does, so numheard.h asks you about the
-// ones nobody has reviewed yet.  Worst first: how much nearer the other word
-// is than its own -- and only where it's clearly nearer, NR_UNUSUAL times,
-// since a recording that really is out of place makes the ones it sits among
-// look a little out of place too.
+// ones nobody has reviewed yet.  Clearly nearer, NR_UNUSUAL times, since a
+// recording that really is out of place makes the ones it sits among look a
+// little out of place too.
+//
+// And a number that's the right word, perhaps, but not a good example of
+// it: far from every other recording of that word (NR_FAR), or not cut as a
+// word is -- twice as long as they usually are, too short to be one, or
+// with a long quiet inside it.  That's the band in the microphone, a breath,
+// or two words run together: a 710ms "four" that was "six four".
+//
+// Worst first: how much nearer the other word is than its own.
 // ---------------------------------------------------------------------------
 
 #define NR_UNUSUAL 1.1
+#define NR_FAR 1.8          // from the nearest recording of its own word
+#define NR_LONG 1.8         // times the usual length of its word...
+#define NR_LONG_FRAMES 60   // ... and at least this long
+#define NR_SHORT_FRAMES 13  // shorter than this is hardly a word
+#define NR_GAP_FRAMES 20    // a quiet this long inside is two sounds
+
+// Why a recording is unusual: any of these.
+enum {
+  NR_ODD_SOUNDS = 1,  // nearer another word than its own
+  NR_ODD_FAR = 2,
+  NR_ODD_LONG = 4,
+  NR_ODD_SHORT = 8,
+  NR_ODD_GAP = 16,
+};
 
 typedef struct {
   int index;    // into the model's recordings
   int nearest;  // the other word it's nearest to
-  float score;  // its own word's distance over the other's: over NR_UNUSUAL
+  float score;  // its own word's distance over the other's
+  int why;      // NR_ODD_*
 } NrUnusual;
 
 // Up to `max` of them, worst first, from a finished model.  Every recording
 // against every other: a second or two, not for the audio thread.
 static int nr_find_unusual(const NrModel* m, const NrParams* p,
                            NrUnusual* out, int max) {
+  // How long each number usually is: the median, padding and all.
+  int usual[NR_N_LABELS] = {0};
+  for (int l = 0; l < NR_OTHER; l++) {
+    int lens[1024], n = 0;
+    for (int i = 0; i < m->n && n < 1024; i++) {
+      if (m->t[i].label == l) lens[n++] = m->t[i].n;
+    }
+    if (n == 0) continue;
+    qsort(lens, (size_t)n, sizeof(int), nr_int_cmp);
+    usual[l] = lens[n / 2];
+  }
   int found = 0;
   for (int i = 0; i < m->n; i++) {
     const NrTemplate* t = &m->t[i];
@@ -567,9 +623,25 @@ static int nr_find_unusual(const NrModel* m, const NrParams* p,
         other_label = m->t[j].label;
       }
     }
-    if (other_label < 0 || !(other * NR_UNUSUAL < own)) continue;
-    if (t->label == NR_OTHER && other > p->accept) continue;
-    NrUnusual u = {i, other_label, isinf(own) ? INFINITY : own / other};
+    int why = 0;
+    if (other_label >= 0 && other * NR_UNUSUAL < own &&
+        !(t->label == NR_OTHER && other > p->accept)) {
+      why |= NR_ODD_SOUNDS;
+    }
+    if (t->label != NR_OTHER) {
+      int frames = t->n - 2 * NR_PAD;
+      if (own > NR_FAR && !isinf(own)) why |= NR_ODD_FAR;
+      if (frames >= NR_LONG_FRAMES &&
+          t->n > NR_LONG * usual[t->label]) {
+        why |= NR_ODD_LONG;
+      }
+      if (frames < NR_SHORT_FRAMES) why |= NR_ODD_SHORT;
+      if (t->gap >= NR_GAP_FRAMES) why |= NR_ODD_GAP;
+    }
+    if (!why) continue;
+    NrUnusual u = {i, other_label,
+                   isinf(own) || other_label < 0 ? INFINITY : own / other,
+                   why};
     // Kept in order, worst first; past `max`, the mildest goes.
     int at = found < max ? found++ : max;
     while (at > 0 && out[at - 1].score < u.score) {
@@ -625,7 +697,9 @@ static NrResult nr_classify(const NrModel* m, float (*feat)[NR_DIM], int n,
   if (r.nearest < 0) return r;
   if (r.nearest == NR_OTHER) {
     r.why = "not a number";
-  } else if (r.dist > p->accept) {
+  } else if (r.dist > p->accept &&
+             !(r.dist <= p->far_accept &&
+               r.runner_up - r.dist >= p->far_margin)) {
     r.why = "not close enough";
   } else if (r.runner_up - r.dist < p->margin) {
     r.why = "too close to call";

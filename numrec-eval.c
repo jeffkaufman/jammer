@@ -19,7 +19,8 @@
 // name=value sets a parameter of NrParams, e.g. hangover=6 accept=1.4.
 // --sweep tries a range of hangovers instead.  --unusual lists the
 // recordings the jammer's review would ask about (nr_find_unusual), worst
-// first, instead of testing.
+// first, instead of testing, and why: S sounds like another word, F far from
+// its own, L long, s short, G a gap inside.
 
 #include <dirent.h>
 #include <time.h>
@@ -155,6 +156,8 @@ static bool set_param(NrParams* p, const char* arg) {
   P("rel_db", rel_db) P("hangover", hangover) P("pre_quiet", pre_quiet)
   P("end_hangover", end_hangover)
   P("max_back", max_back) P("accept", accept) P("margin", margin)
+  P("far_accept", far_accept) P("far_margin", far_margin)
+  P("max_wait", max_wait)
 #undef P
   return false;
 }
@@ -279,9 +282,14 @@ static void list_unusual(Session* s, int n, NrParams p, bool trigger_set) {
          found, model.n, reviewed);
   for (int i = 0; i < found; i++) {
     const NrTemplate* t = &model.t[u[i].index];
-    printf("  %5.2f  %-6s sounds like %-6s  %s at %.2fs\n", u[i].score,
-           NR_WORDS[t->label], NR_WORDS[u[i].nearest], s[t->session].base,
-           t->sample / s[t->session].rate);
+    int w = u[i].why;
+    printf("  %5.2f  %-6s nearest %-6s %s%s%s%s%s %4dms  %s at %.2fs\n",
+           u[i].score, NR_WORDS[t->label],
+           u[i].nearest >= 0 ? NR_WORDS[u[i].nearest] : "-",
+           w & NR_ODD_SOUNDS ? "S" : "-", w & NR_ODD_FAR ? "F" : "-",
+           w & NR_ODD_LONG ? "L" : "-", w & NR_ODD_SHORT ? "s" : "-",
+           w & NR_ODD_GAP ? "G" : "-", (t->n - 2 * NR_PAD) * 10,
+           s[t->session].base, t->sample / s[t->session].rate);
   }
   nr_model_free(&model);
 }

@@ -1080,7 +1080,8 @@ right but not always; each clip's `.tsv` says what both recognizers made of
 it.  The ones where the fast one took a number and Apple didn't agree aren't
 learned until you've said who was right -- so far it's been Apple that was
 wrong -- with Speech Recognition > Review Number Clips..., which plays each
-and asks what you said.  The kept clips are held to
+and asks what you said.  Nor are the ones where Apple wrote more than the
+one number, "6 4" or "one no", which may be two words or neither.  The kept clips are held to
 2GB, oldest going first.
 
 And everything said while it's listening is kept, for working on it later:
@@ -1096,7 +1097,10 @@ The review then goes on to anything especially unusual that nobody has
 listened to yet, from the recordings as well as the kept clips: a word that
 sounds clearly more like a different word than like any other recording of
 its own -- a "four" said to the "five" prompt, a cough learned as "three".
-Those are found while you go through the rest, and each plays on its own,
+Or a number that isn't cut as a word is: twice the usual length, too short
+to be one, a long quiet inside it, or far from every other recording of
+that word.  Those are often the right word with a strum or part of another
+word attached, and are better deleted than confirmed.  They're found while you go through the rest, and each plays on its own,
 with what it was learned as and what it sounds like.  What you say it was
 is learned from then on (for a word in a recording, as a `# review` line in
 that recording's `.tsv`); Delete stops it being learned at all.  Either way
