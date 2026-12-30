@@ -52,7 +52,6 @@ static bool global_flag(int flag) {
   case GLOBAL_KICK_DUCK:          return kick_duck;
   case GLOBAL_BASS_SWEEP:   return breath_fx & BREATH_FX_SWEEP_BASS;
   case GLOBAL_TREBLE_SWEEP: return breath_fx & BREATH_FX_SWEEP_TREBLE;
-  case GLOBAL_PEAK_SWEEP:   return breath_fx & BREATH_FX_SWEEP_PEAK;
   case GLOBAL_VOICE_LEAD:   return voice_lead_on;
   }
   return false;

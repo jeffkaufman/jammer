@@ -4,9 +4,11 @@
 // Playing into VSL Mixer (~/code/vsl1818/VSLMixer) instead of out of jacks.
 //
 // With an AudioBox 1818VSL the box is a mixer, and VSL Mixer is what does
-// the mixing.  Then jammer plays its main output into that mixer's inputs 1
-// and 2 -- left on 1, right on 2 -- as if it had come in on those jacks, so
-// it gets the mixer's EQ and compression and goes to every aux.  The other
+// the mixing.  Then jammer plays its stems (macapi.h) into that mixer's
+// inputs 1 to 5 -- the bass, the synths, the mandolin, the drums and the
+// keys -- as if they had come in on those jacks, so each gets the mixer's
+// EQ and compression and can go to any output: one each for a sound
+// person, and as much of each as a monitor wants.  The other
 // way needs nothing from here: jammer listens to the 1818's inputs 1 and 2
 // itself, the way it listens to the Scarlett's, since any number of apps
 // can read one device's inputs.
@@ -37,8 +39,11 @@
 // VSL Mixer is sandboxed, and the sandbox only lets it share memory under
 // an application group's name, which has to start with the team ID.
 // shm_open names are at most 31 characters.
-#define VSL_LINK_NAME "C58DMTY76R.jefftk.audio/link"
-#define VSL_LINK_MAGIC 0x4a4d4c31u   // "JML1"
+// "link2": shared memory can only be sized once, and "link" was, for two
+// channels, by whichever of the two ran first since the Mac started.
+#define VSL_LINK_NAME "C58DMTY76R.jefftk.audio/link2"
+#define VSL_LINK_MAGIC 0x4a4d4c32u   // "JML2"
+#define VSL_LINK_CHANNELS 5          // macapi.h's stems, in their order
 #define VSL_LINK_FRAMES 4096u        // power of two, for the mask
 
 typedef struct {
@@ -46,7 +51,7 @@ typedef struct {
   _Atomic uint32_t block;        // frames in jammer's latest write
   _Atomic uint64_t write_pos;    // frames written, ever
   _Atomic uint64_t heartbeat;    // mach_absolute_time() of the latest write
-  float audio[VSL_LINK_FRAMES][2];
+  float audio[VSL_LINK_FRAMES][VSL_LINK_CHANNELS];
 } VslLink;
 
 // Mapped once and kept: the audio thread may be reading it at any moment.
@@ -93,26 +98,26 @@ static void vsl_link_choose(const char* device) {
                         memory_order_release);
 }
 
-// Last thing on the audio thread, once the block is final: into the ring,
-// and silence to the jacks.
-static void vsl_link_push(float** out, int nout, int len) {
-  if (!atomic_load_explicit(&vsl_link_active, memory_order_acquire)) return;
-  if (nout < 2 || len <= 0) return;
+// Last thing on the audio thread, once the block is final: the stems into
+// the ring, and silence to the jacks, which `out` is left as.  False if
+// it isn't linked, and the stems are still to be played.
+static bool vsl_link_push(float** stems, int len) {
+  if (!atomic_load_explicit(&vsl_link_active, memory_order_acquire)) {
+    return false;
+  }
+  if (len <= 0) return true;
   VslLink* link = vsl_link;
   uint64_t w = atomic_load_explicit(&link->write_pos, memory_order_relaxed);
   for (int i = 0; i < len; i++) {
     float* frame = link->audio[(w + (uint64_t)i) & (VSL_LINK_FRAMES - 1)];
-    frame[0] = out[0][i];
-    frame[1] = out[1][i];
+    for (int ch = 0; ch < VSL_LINK_CHANNELS; ch++) frame[ch] = stems[ch][i];
   }
   atomic_store_explicit(&link->block, (uint32_t)len, memory_order_relaxed);
   atomic_store_explicit(&link->write_pos, w + (uint64_t)len,
                         memory_order_release);
   atomic_store_explicit(&link->heartbeat, mach_absolute_time(),
                         memory_order_release);
-  for (int i = 0; i < nout; i++) {
-    memset(out[i], 0, (size_t)len * sizeof(float));
-  }
+  return true;
 }
 
 #endif

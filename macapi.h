@@ -78,32 +78,41 @@ static _Atomic uint64_t audio_frames_rendered = 0;
 //
 // Called on the audio thread, so whatever is behind it must not lock or
 // allocate.
+//
+// `out` is the stems, BUS_BASS to BUS_DRUMS below, and `nout` N_STEMS:
+// what's summed in goes onto the stem it belongs to, not a side of a device.
 static void (*audio_mix_hook)(float** out, int nout, int len,
                               double sample_rate) = NULL;
 
-// And one more, after the right channel's level (alt_channel_gain) has been
-// applied, for what that level is matched against rather than moved by: the
-// mandolin (mandolin.h), and what comes back from the talkbox (talkbox.h).
-// Same rules.
+// And one more after it, for what uses the block of input the first has
+// taken: the mandolin (mandolin.h), and what comes back from the talkbox
+// (talkbox.h).  Same rules, and the stems likewise.
 static void (*audio_after_alt_hook)(float** out, int nout, int len) = NULL;
 
 // ---------------------------------------------------------------------------
-// The talkbox
+// The stems, and the talkbox
 //
-// Three outputs rather than two: the main device's left and right, and the
-// talkbox, on a device of its own (talkbox.h), mono.  Everything has a side
-// of the main output -- the drum, with its kits and the Feet, and the
-// mandolin, the right; everything else the left (common.h's
-// endpoint_home_right) -- and TB (F2) sends it to the talkbox instead.
-// What comes back from the talkbox, through the microphone, is talkbox.h's.
+// Everything is mixed onto one of five stems, by what a sound person would
+// want a fader for: the bass, the synths, the mandolin, the drums and the
+// keys (endpoint_stem).  Into VSL Mixer, each is an
+// input of its own (vsllink.h); on a device with enough outputs each has
+// one, in that order.  On one with two they're folded to the pair the rig
+// ran on for years: the bass and the synths on the left, and the rest --
+// what the other musician's monitor wants -- on the right
+// (stems_to_outputs).
 //
-// What's for the talkbox is mixed apart by the side it came from, a bus
-// each, so that each side's send to it can be set by ear on its own: the
-// Audio Output menu's talkbox sends.  Then the two together are handed to
-// talkbox_out_hook, once a block, on the audio thread.
+// And the talkbox, on a device of its own (talkbox.h), mono: TB (F2) sends
+// an endpoint there instead.  What comes back from the talkbox, through the
+// microphone, is talkbox.h's.
+//
+// What's for the talkbox is mixed apart by the side it would have been on
+// (common.h's endpoint_home_right), a bus each, so that each side's send to
+// it can be set by ear on its own: the Audio Output menu's talkbox sends.
+// Then the two together are handed to talkbox_out_hook, once a block, on the
+// audio thread.
 // ---------------------------------------------------------------------------
 
-#define TALKBOX_BUS_FRAMES 8192  // the longest block that can reach it
+#define TALKBOX_BUS_FRAMES 8192  // the longest block mixed at once
 #define MAX_TALKBOX_SEND 2.0
 // The sends' sliders' middle, 1: where they had been set by ear on
 // 2026-10-11.  talkbox_send_volume is the sliders'; talkbox_send what's
@@ -143,9 +152,32 @@ void set_talkbox_send(int right, double gain) {
                         memory_order_relaxed);
 }
 
-// Where the mix goes, a block at a time: the main output's two sides, and
-// the talkbox's two buses.
-enum { BUS_LEFT, BUS_RIGHT, BUS_TALKBOX_LEFT, BUS_TALKBOX_RIGHT, N_BUSES };
+// Where the mix goes, a block at a time: the five stems, in the order of
+// the outputs they have on a device with enough, and the talkbox's two buses.
+enum { BUS_BASS, BUS_SYNTHS, BUS_MANDOLIN, BUS_DRUMS, BUS_KEYS,
+       BUS_TALKBOX_LEFT, BUS_TALKBOX_RIGHT, N_BUSES };
+#define N_STEMS BUS_TALKBOX_LEFT
+static float stem_bus[N_STEMS][TALKBOX_BUS_FRAMES];
+
+// The stem an endpoint's sound is on: the foot basses and the piano's low
+// notes, the bass; the drum, the drums; the Keyboard, the keys; and
+// everything else the synths --
+// the bass drones too, which are pads more than they're bass.  The
+// mandolin's has only the mandolin (mandolin.h).
+static int endpoint_stem(int endpoint) {
+  switch (endpoint) {
+  case ENDPOINT_FOOTBASS:
+  case ENDPOINT_FOOTBASS_2:
+  case ENDPOINT_FOOTBASS_3:
+  case ENDPOINT_LOW:
+    return BUS_BASS;
+  case ENDPOINT_DRUM:
+    return BUS_DRUMS;
+  case ENDPOINT_KEYBOARD:
+    return BUS_KEYS;
+  }
+  return BUS_SYNTHS;
+}
 
 // What the synth is running at, which is also what any mixed-in engine has to
 // run at.  Set before start_synth to ask for something other than fluidsynth's
@@ -412,10 +444,6 @@ static double trance_gate_gain[SYNTH_CHANNELS];
 static double trance_gate_phase[KICK_DUCK_FRAMES];
 static float breath_gate_gains[KICK_DUCK_FRAMES];
 
-// Whether this block fits the talkbox's buses.  If it doesn't, which no
-// device asks for, the talkbox misses it and all of it plays on its sides.
-static bool talkbox_block_fits = true;
-
 // The Audio Output menu's global volume, for the audio thread: on what
 // fluidsynth plays onto the main output only (mix_channel).  The talkbox's
 // device isn't heard directly, only through the microphone it plays into,
@@ -424,14 +452,14 @@ static bool talkbox_block_fits = true;
 #define SYNTH_GAIN_UNITY 1.028
 static _Atomic float main_synth_gain = (float)SYNTH_GAIN_UNITY;
 
-// Where `endpoint`'s sound goes: its side of the main output, or with TB on,
-// that side's talkbox bus.
+// Where `endpoint`'s sound goes: its stem, or with TB on, its side's talkbox
+// bus.
 static int endpoint_bus(int endpoint) {
-  bool right = endpoint_home_right(endpoint);
-  if (talkbox_block_fits && endpoint_to_talkbox(endpoint)) {
-    return right ? BUS_TALKBOX_RIGHT : BUS_TALKBOX_LEFT;
+  if (endpoint_to_talkbox(endpoint)) {
+    return endpoint_home_right(endpoint) ? BUS_TALKBOX_RIGHT
+                                         : BUS_TALKBOX_LEFT;
   }
-  return right ? BUS_RIGHT : BUS_LEFT;
+  return endpoint_stem(endpoint);
 }
 
 // The endpoint whose side and TB a channel follows: channel_endpoint's, and
@@ -457,26 +485,20 @@ static float voice_gain(int ch) {
   return g > 0 ? g : 1.0f;
 }
 
-// Add a channel's pair, times `gain` sample by sample unless it's NULL, to
-// its bus: as it's panned on the main output, at the global volume, or the
-// two together, mono, on the talkbox's.
+// Add a channel's pair, the two together, mono, times `gain` sample by
+// sample unless it's NULL, to its bus: its stem, at the global volume, or
+// the talkbox's.
 static void mix_channel(float** buses, float** bufs, int ch, int n,
                         const float* gain) {
   const float* l = bufs[2 * ch];
   const float* r = bufs[2 * ch + 1];
   int bus = endpoint_bus(channel_route_endpoint(ch));
-  float voice = voice_gain(ch);
-  if (bus == BUS_LEFT || bus == BUS_RIGHT) {
-    float main = atomic_load_explicit(&main_synth_gain, memory_order_relaxed);
-    for (int i = 0; i < n; i++) {
-      float g = main * voice * (gain ? gain[i] : 1.0f);
-      buses[BUS_LEFT][i] += l[i] * g;
-      buses[BUS_RIGHT][i] += r[i] * g;
-    }
-  } else {
-    for (int i = 0; i < n; i++) {
-      buses[bus][i] += (l[i] + r[i]) * voice * (gain ? gain[i] : 1.0f);
-    }
+  float level = voice_gain(ch);
+  if (bus < N_STEMS) {
+    level *= atomic_load_explicit(&main_synth_gain, memory_order_relaxed);
+  }
+  for (int i = 0; i < n; i++) {
+    buses[bus][i] += (l[i] + r[i]) * level * (gain ? gain[i] : 1.0f);
   }
 }
 
@@ -528,8 +550,10 @@ static void apply_trance_gates(float** bufs, int n, uint64_t t0,
 }
 
 // Endpoints are channels (common.h), so these are the foot basses and arp.
+// And the Keyboard, which is the piano's own sound and nothing's to duck.
 static bool kick_duck_exempt(int channel) {
   switch (channel) {
+  case ENDPOINT_KEYBOARD:
   case CHANNEL_KICK:
   case CHANNEL_PITCHED_KICK:
   case ENDPOINT_FOOTBASS:
@@ -566,7 +590,7 @@ static float kick_duck_step(void) {
 // the Breath Gate's gated.  Up to KICK_DUCK_FRAMES at a time, since that's
 // what the channel buffers hold.
 static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
-                              float** fx, int nout, float** out,
+                              float** fx, float** all_buses,
                               double sample_rate) {
   unsigned hits = atomic_load_explicit(&kick_duck_hits, memory_order_acquire);
   if (hits != kick_duck_seen) {
@@ -600,15 +624,15 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
     for (int i = 0; i < nfx; i++) chunk_fx[i] = fx[i] + done;
     result = fluid_synth_process(synth, n, nfx, chunk_fx,
                                  2 * SYNTH_CHANNELS, bufs);
-    if (result != FLUID_OK || nout < 2) continue;
+    if (result != FLUID_OK) continue;
     apply_kit_gain(bufs, n, sample_rate);
     apply_trance_gates(bufs, n,
                        audio_block_ns + (uint64_t)(done * 1e9 / sample_rate),
                        sample_rate);
 
-    float* buses[N_BUSES] = {out[0] + done, out[1] + done,
-                             talkbox_bus[0] + done, talkbox_bus[1] + done};
-    int n_buses = talkbox_block_fits ? N_BUSES : BUS_TALKBOX_LEFT;
+    float* buses[N_BUSES];
+    for (int b = 0; b < N_BUSES; b++) buses[b] = all_buses[b] + done;
+    int n_buses = N_BUSES;
     for (int ch = 0; ch < SYNTH_CHANNELS; ch++) {
       if (kick_duck_exempt(ch) || channel_endpoint(ch) == ENDPOINT_BREATH) {
         continue;
@@ -648,10 +672,11 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
 #include "builds.h"       // the Noise Riser and the Wobble, and all of the
                           // Breath Gate's sounds together
 
-// The main output's right side's level, as a proportion of the global
-// volume: the drum and the mandolin's side, matched to the mandolin by ear
-// rather than to the rest of the rig.  Scaled after everything is mixed, on
-// the audio thread, hence atomic.  The slider's middle, 1, is
+// The drums' stem's level, as a proportion of the global volume: matched to
+// the mandolin, which shares the right side of a two-output device with it,
+// by ear rather than to the rest of the rig -- the Audio Output menu's
+// "Right channel volume", from when that side was scaled whole.  Scaled
+// after everything is mixed, on the audio thread, hence atomic.  The slider's middle, 1, is
 // ALT_CHANNEL_GAIN_UNITY: where it had been set by ear on 2026-10-11.
 // alt_channel_volume is the slider's; alt_channel_gain what's applied.
 #define MAX_ALT_CHANNEL_GAIN 2.0
@@ -659,23 +684,30 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
 static double alt_channel_volume = 1.0;
 static _Atomic float alt_channel_gain = (float)ALT_CHANNEL_GAIN_UNITY;
 
-// The Breath Gate's own sounds, on one channel like everything else: its
-// side, the left, or the talkbox with its TB on.  They're made in stereo --
-// the brushes circle from side to side -- so each is folded down to its
-// middle, which is what either side of it carries on average.  And the
-// Feet, which are the drum's, where it goes, and at its level (they come
-// with it).  `buses` are BUS_*'s.
+// The Breath Gate's own sounds: the riser and the wobble on its stem, the
+// synths', and its percussion on the drums' -- or all of it on the talkbox
+// with its TB on.  They're made in stereo -- the brushes circle from side to
+// side -- so each is folded down to its middle, which is what either side of
+// it carries on average.  And the Feet, which are the drum's, where it goes,
+// and at its level (they come with it).  `buses` are BUS_*'s.
 #define BREATH_CHUNK 512
 static void play_breath_instruments(float** buses, int len,
                                     double sample_rate) {
   static float l[BREATH_CHUNK], r[BREATH_CHUNK];
+  static float pl[BREATH_CHUNK], pr[BREATH_CHUNK];
   float* out = buses[endpoint_bus(ENDPOINT_BREATH)];
+  float* perc = endpoint_to_talkbox(ENDPOINT_BREATH) ? out : buses[BUS_DRUMS];
   for (int done = 0; done < len; done += BREATH_CHUNK) {
     int n = len - done < BREATH_CHUNK ? len - done : BREATH_CHUNK;
     memset(l, 0, sizeof(l));
     memset(r, 0, sizeof(r));
-    render_breath_instruments(l, r, n, sample_rate);
-    for (int i = 0; i < n; i++) out[done + i] += (l[i] + r[i]) / 2;
+    memset(pl, 0, sizeof(pl));
+    memset(pr, 0, sizeof(pr));
+    render_breath_instruments(l, r, pl, pr, n, sample_rate);
+    for (int i = 0; i < n; i++) {
+      out[done + i] += (l[i] + r[i]) / 2;
+      perc[done + i] += (pl[i] + pr[i]) / 2;
+    }
   }
   float* drum = buses[endpoint_bus(ENDPOINT_DRUM)];
   float gain = atomic_load_explicit(&drum_level, memory_order_relaxed);
@@ -688,8 +720,73 @@ static void play_breath_instruments(float** buses, int len,
   }
 }
 
+// A limiter for each output, so nothing on it -- the mandolin's Drive or
+// Boost, a volume turned up, everything hit at once -- ever clips.  Quiet
+// enough and it does nothing; over OUT_LIMIT it comes down right away, on
+// the sample that went over, and back up over OUT_LIMIT_RELEASE_S.  About
+// -1dBFS.
+#define OUT_LIMIT 0.89
+#define OUT_LIMIT_RELEASE_S 0.080
+
+typedef struct {
+  double env;  // the peak it's holding down to OUT_LIMIT, falling back
+} OutLimiter;
+
+static OutLimiter out_limiter[N_STEMS];
+
+static void out_limit(OutLimiter* l, float* buf, int len, double sample_rate) {
+  double release = 1 - exp(-1 / (sample_rate * OUT_LIMIT_RELEASE_S));
+  for (int i = 0; i < len; i++) {
+    double a = fabs(buf[i]);
+    l->env = a > l->env ? a : l->env + (a - l->env) * release;
+    if (l->env > OUT_LIMIT) buf[i] = (float)(buf[i] * OUT_LIMIT / l->env);
+  }
+}
+
+// The output a stem is on, of a device's `nout`.  With five or more, one
+// each, in the stems' order.  With four, the keys share the mandolin's:
+// both are played by hand, and never at once.  With fewer, folded: the bass
+// and the synths on the left, and the mandolin, the drums and the keys on
+// the right; or all of it on the only one.
+static int stem_output(int stem, int nout) {
+  if (nout >= N_STEMS) return stem;
+  if (nout >= 4) return stem == BUS_KEYS ? BUS_MANDOLIN : stem;
+  if (nout < 2) return 0;
+  return stem == BUS_BASS || stem == BUS_SYNTHS ? 0 : 1;
+}
+
+// The stems onto the device's outputs, each limited, and silence on any
+// past theirs.
+static void stems_to_outputs(float** stems, float** out, int nout, int len,
+                             double sample_rate) {
+  if (nout < 1) return;
+  for (int b = 0; b < N_STEMS; b++) {
+    float* to = out[stem_output(b, nout)];
+    for (int i = 0; i < len; i++) to[i] += stems[b][i];
+  }
+  for (int ch = 0; ch < nout && ch < N_STEMS; ch++) {
+    out_limit(&out_limiter[ch], out[ch], len, sample_rate);
+  }
+}
+
 static int jammer_audio_render(void* data, int len, int nfx, float** fx,
                                int nout, float** out) {
+  // A block longer than the buses hold, a piece at a time.
+  if (len > TALKBOX_BUS_FRAMES) {
+    int result = FLUID_OK;
+    for (int done = 0; done < len; done += TALKBOX_BUS_FRAMES) {
+      int n = len - done < TALKBOX_BUS_FRAMES ? len - done
+                                              : TALKBOX_BUS_FRAMES;
+      float* piece_fx[nfx > 0 ? nfx : 1];
+      float* piece_out[nout > 0 ? nout : 1];
+      for (int i = 0; i < nfx; i++) piece_fx[i] = fx[i] + done;
+      for (int i = 0; i < nout; i++) piece_out[i] = out[i] + done;
+      int piece = jammer_audio_render(data, n, nfx, piece_fx, nout,
+                                      piece_out);
+      if (piece != FLUID_OK) result = piece;
+    }
+    return result;
+  }
   audio_frames_rendered += len;
   if (len > audio_block_frames) audio_block_frames = len;
   // Cleared before the synth writes into them rather than trusted to arrive
@@ -702,52 +799,53 @@ static int jammer_audio_render(void* data, int len, int nfx, float** fx,
     memset(fx[i], 0, (size_t)len * sizeof(float));
   }
   audio_block_ns = now();
-  talkbox_block_fits = len <= TALKBOX_BUS_FRAMES && nout >= 2;
-  if (talkbox_block_fits) {
-    memset(talkbox_bus[0], 0, (size_t)len * sizeof(float));
-    memset(talkbox_bus[1], 0, (size_t)len * sizeof(float));
+  float* buses[N_BUSES];
+  for (int b = 0; b < N_STEMS; b++) buses[b] = stem_bus[b];
+  buses[BUS_TALKBOX_LEFT] = talkbox_bus[0];
+  buses[BUS_TALKBOX_RIGHT] = talkbox_bus[1];
+  for (int b = 0; b < N_BUSES; b++) {
+    memset(buses[b], 0, (size_t)len * sizeof(float));
   }
-  int result = render_kick_ducked((fluid_synth_t*)data, len, nfx, fx, nout,
-                                  out, synth_sample_rate);
-  if (nout >= 2) {
-    float* buses[N_BUSES] = {out[0], out[1], talkbox_bus[0], talkbox_bus[1]};
-    build_follow_breath(breath_blown(
-      atomic_load_explicit(&audio_breath, memory_order_relaxed)));
-    apply_sweeps(buses, talkbox_block_fits ? N_BUSES : BUS_TALKBOX_LEFT, len,
-                 synth_sample_rate);
-    play_breath_instruments(buses, len, synth_sample_rate);
-  }
+  int result = render_kick_ducked((fluid_synth_t*)data, len, nfx, fx, buses,
+                                  synth_sample_rate);
+  build_follow_breath(breath_blown(
+    atomic_load_explicit(&audio_breath, memory_order_relaxed)));
+  apply_sweeps(buses, N_BUSES, len, synth_sample_rate);
+  play_breath_instruments(buses, len, synth_sample_rate);
   if (audio_mix_hook) {
-    audio_mix_hook(out, nout, len, synth_sample_rate);
+    audio_mix_hook(buses, N_STEMS, len, synth_sample_rate);
   }
+  if (audio_after_alt_hook) audio_after_alt_hook(buses, N_STEMS, len);
+  // The talkbox's, each side at its send, to its device.
+  float send_left = atomic_load_explicit(&talkbox_send[0],
+                                         memory_order_relaxed);
+  float send_right = atomic_load_explicit(&talkbox_send[1],
+                                          memory_order_relaxed);
+  for (int i = 0; i < len; i++) {
+    talkbox_mix[i] = send_left * talkbox_bus[0][i] +
+                     send_right * talkbox_bus[1][i];
+  }
+  for (int i = 0; i < len; i++) {
+    if (!isfinite(talkbox_mix[i])) talkbox_mix[i] = 0;
+  }
+  if (talkbox_out_hook) talkbox_out_hook(talkbox_mix, len);
+  // The drums at the right side's level (alt_channel_gain): theirs against
+  // the mandolin's.
   float alt = atomic_load_explicit(&alt_channel_gain, memory_order_relaxed);
-  if (nout >= 2 && alt != 1.0f) {
-    for (int i = 0; i < len; i++) out[1][i] *= alt;
+  if (alt != 1.0f) {
+    for (int i = 0; i < len; i++) stem_bus[BUS_DRUMS][i] *= alt;
   }
-  if (audio_after_alt_hook) audio_after_alt_hook(out, nout, len);
-  // And the talkbox's, each side at its send, to its device.
-  if (talkbox_block_fits) {
-    float send_left = atomic_load_explicit(&talkbox_send[0],
-                                           memory_order_relaxed);
-    float send_right = atomic_load_explicit(&talkbox_send[1],
-                                            memory_order_relaxed);
+  // Whatever happened in here, nothing that isn't a number goes to a PA,
+  // or into a limiter to stay there.
+  for (int b = 0; b < N_STEMS; b++) {
     for (int i = 0; i < len; i++) {
-      talkbox_mix[i] = send_left * talkbox_bus[0][i] +
-                       send_right * talkbox_bus[1][i];
-    }
-    for (int i = 0; i < len; i++) {
-      if (!isfinite(talkbox_mix[i])) talkbox_mix[i] = 0;
-    }
-    if (talkbox_out_hook) talkbox_out_hook(talkbox_mix, len);
-  }
-  // Whatever happened in here, nothing that isn't a number goes to a PA.
-  for (int ch = 0; ch < nout; ch++) {
-    for (int i = 0; i < len; i++) {
-      if (!isfinite(out[ch][i])) out[ch][i] = 0;
+      if (!isfinite(stem_bus[b][i])) stem_bus[b][i] = 0;
     }
   }
   // Into VSL Mixer rather than out of the jacks, if that's where it goes.
-  vsl_link_push(out, nout, len);
+  if (!vsl_link_push(buses, len)) {
+    stems_to_outputs(buses, out, nout, len, synth_sample_rate);
+  }
   return result;
 }
 
@@ -912,6 +1010,14 @@ void resolve_audio_device(const char* wanted, char* out, size_t out_len) {
     }
   }
   printf("no audio device matching \"%s\"; using the system default\n", wanted);
+}
+
+// Whether the keys' stem has an output to itself, for whether the Keyboard
+// starts on (jammermidilib.h's keyboard_starts_on_hook): into VSL Mixer it's
+// an input of its own.  Every device is opened as a stereo pair so far,
+// where it shares the right; one opened with five outputs would count too.
+static bool keys_own_output(void) {
+  return atomic_load_explicit(&vsl_link_active, memory_order_relaxed);
 }
 
 // Swap the output device without disturbing the synth, so notes that are

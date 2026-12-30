@@ -87,6 +87,15 @@ static const WhistleVoice WHISTLE_VOICES[N_WHISTLE_VOICES] = {
   {'B', NULL,             "Pass\nThrough", WHISTLE_PASS_THROUGH},
 };
 
+// The voices on the home row are basses, down where the foot bass plays;
+// the row under it's are up where the organs are.  The bass's stem and the
+// synths' (macapi.h), so the sound person has the one fader for all the bass
+// there is.  Indexes into WHISTLE_VOICES.
+static bool whistle_voice_is_bass(int index) {
+  return index >= 0 && index < N_WHISTLE_VOICES &&
+    strchr("ASDFGH", WHISTLE_VOICES[index].note) != NULL;
+}
+
 // The vocal effects over the voice: the vocoder and those beside it
 // (voicefx.h), on J K L ; ' -- row keys the whistle has no other use for
 // -- or from the Vocal FX menu.  Any of them at once, each its key on and
@@ -288,6 +297,8 @@ static double vocoder_gain = 1.0;
 // ---------------------------------------------------------------------------
 
 static _Atomic int whistle_pub_voice = -1;
+// Whether that voice is a bass, and so on the bass's stem (macapi.h).
+static _Atomic bool whistle_pub_voice_bass = true;
 static _Atomic int whistle_pub_volume = WHISTLE_VOLUME_DEFAULT;
 static _Atomic int whistle_pub_octave = 0;
 static _Atomic int whistle_pub_gate = 5;
@@ -409,6 +420,10 @@ static void whistle_publish(void) {
   atomic_store_explicit(&whistle_pub_voice,
                         whistle_passthrough
                           ? 0 : whistle_engine_voice[whistle_voice],
+                        memory_order_relaxed);
+  atomic_store_explicit(&whistle_pub_voice_bass,
+                        !whistle_passthrough &&
+                          whistle_voice_is_bass(whistle_voice),
                         memory_order_relaxed);
   atomic_store_explicit(&whistle_pub_volume, whistle_volume,
                         memory_order_relaxed);
@@ -975,7 +990,7 @@ static int whistle_input_block_frames;
 // what follows it -- the talkbox's return (talkbox.h) -- has taken it.
 static int whistle_input_block_len;
 
-// Sum the whistle into fluidsynth's output buffers.  Runs on the audio
+// Sum the whistle onto the stems (`out`: macapi.h's BUS_*).  Runs on the audio
 // thread, after fluid_synth_process has filled them.  Realtime safe: no
 // locks, no allocation, and it returns immediately when there is no engine.
 static void whistle_mix(float** out, int nout, int len, double sample_rate) {
@@ -986,7 +1001,7 @@ static void whistle_mix(float** out, int nout, int len, double sample_rate) {
   // Re-read after claiming it: whistle_engine_silence may have cleared it
   // between the check above and the claim, and it is the claim it waits on.
   if (!atomic_load_explicit(&whistle_engine_live, memory_order_acquire) ||
-      len > whistle_input_block_frames || nout < 1) {
+      len > whistle_input_block_frames || nout < N_STEMS) {
     atomic_store_explicit(&whistle_mix_busy, 0, memory_order_release);
     return;
   }
@@ -1039,6 +1054,9 @@ static void whistle_mix(float** out, int nout, int len, double sample_rate) {
   double blow_gate = bm_blow_gate_for_step(
     atomic_load_explicit(&whistle_pub_blow_gate, memory_order_relaxed));
   double breath = 0, blow_level = 0;
+  float* voice_out = out[atomic_load_explicit(&whistle_pub_voice_bass,
+                                              memory_order_relaxed)
+                         ? BUS_BASS : BUS_SYNTHS];
   for (int i = 0; i < len; i++) {
     float left, right;
     engine_process_stereo(&whistle_engine, whistle_input_block[i],
@@ -1083,12 +1101,10 @@ static void whistle_mix(float** out, int nout, int len, double sample_rate) {
                  vfx_effect(e, v, &fx_block);
         }
       }
-      left += sum;
-      right += sum;
+      out[BUS_SYNTHS][i] += sum;
     }
-    // All of it on the left, folded to mono, the side fluidsynth's endpoints
-    // are on but the drum.
-    out[0][i] += 0.5f * (left + right);
+    // Folded to mono, onto the bass's stem or the synths'.
+    voice_out[i] += 0.5f * (left + right);
   }
   if (fx) {
     int scaled = (int)(fx_peak * 10000);

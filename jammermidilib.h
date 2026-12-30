@@ -86,13 +86,14 @@
 // values past TAB are the lowercase letters, which are taken.
 #define SPEECH_COMMANDS (126)
 #define SPEECH_PICKS (127)
-// And 5, Kick Duck, the breath sweeps on 4, 6 and 7, and the Breath Gate on
-// `, toggled and selected, in the gaps: 97 is where F0 would be, and there's
-// no F0, and the punctuation isn't otherwise used.
+// And 5, Kick Duck, the breath sweeps on 4 and 6, the Keyboard on 7 and the
+// Breath Gate on `, toggled and selected, in the gaps: 97 is where F0 would
+// be, and there's no F0, and the punctuation isn't otherwise used.
 #define KICK_DUCK (125)
 #define BASS_SWEEP (123)
 #define TREBLE_SWEEP (124)
-#define PEAK_SWEEP (97)
+#define KEY_KEYBOARD (97)
+#define KEY_SELECT_KEYBOARD ('&')
 #define BREATH_GATE ('(')
 #define BREATH_GATE_SELECT (')')
 // And the Mac's delete, VOICE LEAD, for every drone at once.
@@ -700,8 +701,7 @@ bool jig_time;
 bool kick_duck;
 // Which breath sweeps are on, BREATH_FX_SWEEP_* (common.h): the harder you
 // blow, the more 4 takes the bass out of everything fluidsynth plays, 6 the
-// treble, and the higher 7 sweeps a peak up through it; not blowing, they
-// leave it as it was.  update_breath_fx adds the Breath Gate's percussion to
+// treble; not blowing, they leave it as it was.  update_breath_fx adds the Breath Gate's percussion to
 // them.  All the Mac's audio's, through breath_hook.
 unsigned breath_fx;
 // The Breath Gate's chord is let go when the breath comes to rest, and not
@@ -1255,6 +1255,13 @@ void clear_overlay() {
   select_voice(c, 18);
 }
 
+// The piano as a piano: the P-85's grand, and each note as hard as it's
+// struck.
+void clear_keyboard() {
+  select_voice(c, VOICE_P85_GPIANO2);
+  c->vel[ENDPOINT_KEYBOARD] = true;
+}
+
 int last_duck_val;  // PULSE's swell, as the ducking last set it
 extern int breath;  // below: the breath controller's
 bool breath_heard;  // whether it's sent anything yet
@@ -1331,6 +1338,7 @@ void clear_endpoint() {
   case ENDPOINT_LOW: clear_low(); break;
   case ENDPOINT_HI: clear_high(); break;
   case ENDPOINT_OVERLAY: clear_overlay(); break;
+  case ENDPOINT_KEYBOARD: clear_keyboard(); break;
   // The first drones start on Rock Organ, the second on Warm Pad, so that
   // layering them is two different sounds out of the box.
   case ENDPOINT_DRONE_BASS: clear_drone_bass(18); break;
@@ -1349,6 +1357,12 @@ void clear_endpoint() {
   update_fade(c->selected_endpoint);
 }
 
+// Whether the Keyboard is on after a reset: only where its stem has an
+// output to itself, which is for the platform to say (the Mac's
+// keys_own_output).  Anywhere else it would be doubling a keyboard that's
+// playing its own sound out of its own jacks.
+static bool (*keyboard_starts_on_hook)(void) = NULL;
+
 void clear_configuration() {
   for (int i = 0; i < N_ENDPOINTS; i++) {
     c->volume_deltas[i] = 0;
@@ -1357,6 +1371,11 @@ void clear_configuration() {
     c->selected_endpoint = i;
     clear_endpoint();
   }
+  // The Keyboard starts on, the one endpoint that does, where it has an
+  // output of its own (keyboard_starts_on): it's the piano, which is there
+  // to be played, as the mandolin is.
+  c->on[ENDPOINT_KEYBOARD] =
+    keyboard_starts_on_hook && keyboard_starts_on_hook();
   // The loop above leaves the selection on whatever it cleared last, so say
   // what we actually want to start on.
   c->selected_endpoint = ENDPOINT_FOOTBASS;
@@ -2541,6 +2560,11 @@ void handle_piano(unsigned int mode, unsigned int note_in, unsigned int val) {
               c->vel[ENDPOINT_OVERLAY] ? val : 75,
               ENDPOINT_OVERLAY);
   }
+  if (c->on[ENDPOINT_KEYBOARD]) {
+    psend_midi(mode, note_in,
+              c->vel[ENDPOINT_KEYBOARD] ? val : 75,
+              ENDPOINT_KEYBOARD);
+  }
 }
 
 void full_reset() {
@@ -2882,8 +2906,11 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
   case TREBLE_SWEEP:
     toggle_breath_fx(BREATH_FX_SWEEP_TREBLE);
     return;
-  case PEAK_SWEEP:
-    toggle_breath_fx(BREATH_FX_SWEEP_PEAK);
+  case KEY_SELECT_KEYBOARD:
+    c->selected_endpoint = ENDPOINT_KEYBOARD;
+    return;
+  case KEY_KEYBOARD:
+    toggle_endpoint(ENDPOINT_KEYBOARD);
     return;
   case BREATH_GATE_SELECT:
     c->selected_endpoint = ENDPOINT_BREATH;
@@ -2988,6 +3015,12 @@ void handle_feet(unsigned int mode, unsigned int note_in, unsigned int val) {
 }
 
 void handle_cc(unsigned int cc, unsigned int val) {
+  // The piano's sustain pedal: the Keyboard's, on or off, so that one
+  // switched off with the pedal down still hears it come up.
+  if (cc == CC_SUSTAIN) {
+    send_midi(MIDI_CC, CC_SUSTAIN, val, ENDPOINT_KEYBOARD);
+    return;
+  }
   if (cc != CC_BREATH && cc != CC_11) {
     printf("Unknown Control change %d\n", cc);
     return;

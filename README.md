@@ -83,8 +83,9 @@ endpoint instead of switching it.
 | `` ` `` | BG | [the Breath Gate](#the-breath-gate) |
 | `1` | WH | [the whistle bass](#the-whistle-bass) |
 | `2` `3` | FB2 FB3 | Bounce Bass and Skip Bass, [the extra foot basses](#the-extra-foot-basses) |
-| `4` `6` `7` | SB ST SP | [the breath sweeps](#the-breath-sweeps-and-kick-duck): bass, treble, peak |
+| `4` `6` | SB ST | [the breath sweeps](#the-breath-sweeps-and-kick-duck): bass, treble |
 | `5` | KD | [Kick Duck](#the-breath-sweeps-and-kick-duck) |
+| `7` | K | [the Keyboard](#the-keyboard): the piano's own sound |
 | `8` `9` | Db2 Dc2 | Pad Bass and Pad Chord, a second pair of [drones](#the-drones-pads) |
 | `0` | J/R | jig time |
 | `-` `=` | - + | the selected endpoint's volume |
@@ -135,7 +136,7 @@ Everything worth checking is on the rows under the keyboard:
   for calling chords but not for "press ...".
 
 The levels that depend on the room are in the menus and remembered: Audio
-Output for the global volume, the right side's, the mandolin's and the
+Output for the global volume, the drums', the mandolin's and the
 talkbox's; Whistle for the microphone's gate and full-blow level; Vocal FX
 for the effects' gates; Speech Recognition for its gate.
 
@@ -155,7 +156,7 @@ fills out the kit; and `M` next to it, which has no kit on it, is breath hard,
 in purple: whether blowing has everything hit harder.  The drum starts on
 downbeat, upbeat, pre uniq, breath fill, breath hard and vel: "kick . hat hat",
 the breath filling it out and hitting it harder, and each pedal as hard as it's
-hit.  And on the right, the drum's side of the main output, with TB off -- its
+hit.  And on the drums' [stem](#audio-output), with TB off -- its
 kits, the Feet and the Grid Hat all go where the drum does.  Hit the hat pedal
 (4) any time after the kick, and the rest of that beat's in-between steps --
 the hats, or the Feet's taps, whether the keys put them in or the breath fills
@@ -283,7 +284,8 @@ the threshold for one and quarters it for the other, so the pair is an eighth.
 
 They are ordinary endpoints in every other way -- toggled, shift-selected,
 and modified like any other -- and they take channels 10 and 11.  That pushed
-`CHANNEL_PITCHED_KICK` up to 15, since it was sitting on 10.  `is_footbass()`
+`CHANNEL_PITCHED_KICK` up to 15, since it was sitting on 10 (and since to
+32, when the Keyboard took 15).  `is_footbass()`
 is what the places that treat the foot bass specially now ask, rather than
 naming the one endpoint: the octave arithmetic, the note-ending rule, the
 arpeggiation and the volume trim all apply to the three of them.
@@ -402,15 +404,15 @@ leave it alone.  The pad goes through them like any other.
 
 ### The breath sweeps and Kick Duck
 
-`4`, `6` and `7` (purple, like Pulse) are the breath sweeps: filters on
-everything fluidsynth plays that follow the breath controller, and leave it as
+`4` and `6` (purple, like Pulse) are the breath sweeps: filters on
+everything fluidsynth plays, but the Keyboard, that follow the breath
+controller, and leave it as
 it was when you aren't blowing.  `4`, Sweep Bass, takes more and more of the
 bass out the harder you blow (a high-pass from 10Hz up to 1.2kHz), and lets it
 back in as you stop.  `6`, Sweep Treble, does the same from the top (a low-pass
-from 18kHz down to 300Hz).  `7`, Sweep Peak, sweeps a resonant peak up from
-250Hz to 5kHz, the riser sound, with the rest brought down a little so it
-doesn't overload.  Any of them can be on together.  Not the whistle, which
-isn't fluidsynth's.
+from 18kHz down to 300Hz).  Both can be on together.  Not the whistle, which
+isn't fluidsynth's.  (There was a third, Sweep Peak, on `7`, until the
+Keyboard wanted the key.)
 
 `5` (purple, like Pulse) is Kick Duck: each kick ducks everything else
 fluidsynth is playing and brings it back up over the beat, for the pump of a
@@ -498,9 +500,9 @@ fades, while the shifted voice carries on.
 
 They share the Vocoder's gate, so the band in the microphone doesn't reach the
 PA through them, its volume slider and the whistle's volume keys, and a gain
-that meets the microphone halfway, as it does.  Like the whistle, they all
-come out of the **left output only**, where fluidsynth's endpoints are but
-the drum.  `make voicefx-levels && ./voicefx-levels` plays the
+that meets the microphone halfway, as it does.  They're all on the
+**synths' stem** ([Audio output](#audio-output)), whichever voice the
+whistle is on.  `make voicefx-levels && ./voicefx-levels` plays the
 kept number clips through each and says how loud each came out against the
 Vocoder, by perceived loudness; they're levelled to within 1dB of it.
 
@@ -545,6 +547,23 @@ octaves, as everywhere else, for Charang and Bari Sax; one for SynBass 1, Drive
 and Fuzz Guitar, Tenor Sax and Bass Lead; none for the rest.  The new ones are
 levelled to Bari Sax, by perceived loudness where they play (`JAWHARP_VOICES`
 in `jammermidilib.h`).
+
+### The Keyboard
+
+`7` is the Keyboard, `K`: the piano's own sound, played by jammer rather
+than by the keyboard, so it's the same piano whatever keyboard a gig
+supplies.  Every note the piano plays, as hard as it's struck (VEL is on
+from the start), on the P-85's Grand Piano 2; shift-`7` and `N` puts it on
+E.Piano 2, and `M` back ([the P-85's voices](#the-p-85s-voices)).  It's 2dB
+under where those voices sit on the other endpoints, and the piano's sustain
+pedal is its.
+
+It's an endpoint like the others -- toggled, shift-selected, `-`/`=` for
+its volume -- but with a stem of its own, the keys' ([Audio
+output](#audio-output)), and neither Kick Duck nor the breath sweeps touch
+it.  After a reset it's on only where that stem has an output to itself,
+which so far means playing into VSL Mixer: sharing an output it would be
+doubling a keyboard that's playing its own sound out of its own jacks.
 
 ### The P-85's voices
 
@@ -669,13 +688,12 @@ than a quarter faster or slower, so a tremolo never jumps -- and going on at
 the last tempo when they stop, 116 BPM before there's been one.
 
 The voices -- Vocoder, Bass, Synth, Drone and Shimmer -- go to the
-left, since the mandolin itself is still heard under them on the right.  The
-chain is the mandolin itself -- Drive, Resonator, Harm Trem,
-Tremolo, Leslie, in that order -- so it stays on the
-right with it.  Each side, once the mandolin's on it, goes through a limiter
-that holds it under -1dBFS -- down at once on a peak and back up over 80ms --
-so Drive, Boost or the volume turned up never clip, with
-whatever else is on that side.
+synths' stem, since the mandolin itself is still heard under them on its
+own.  The chain is the mandolin itself -- Drive, Resonator, Harm Trem,
+Tremolo, Leslie, in that order -- so it stays on the mandolin's stem with
+it.  Every output goes through a limiter that holds it under -1dBFS -- down
+at once on a peak and back up over 80ms -- so Drive, Boost or the volume
+turned up never clip, with whatever else is on that output.
 
 The copied ones are instances of their own, so the whistle's can run at the
 same time on input 1.  They have a gate of their own, **Mandolin gate** in the
@@ -688,8 +706,7 @@ Vocoder, which brings a quiet input up, and whose gate is moved up by its
 would play the chord from the room.  The rest pass what
 comes in, and quiet in is quiet out.  The audio row shows the
 mandolin's input as `in -NNdB`; set the gate a little above what it reads
-between tunes.  The mandolin is summed in after the right channel volume,
-since that's what everything else on the right is matched against.  The
+between tunes.  The
 audio row also says whether it's on, which voices are, where they're going,
 and "no input 2" on a device without one.
 
@@ -1093,16 +1110,33 @@ The Audio Output menu lists the CoreAudio devices and carries a global volume
 slider on top of the per-voice levels in `voices.h`.  It's for the main
 output only: the talkbox's device is heard only through the microphone, so
 the slider leaves what's sent there alone.  Under it, "Right
-channel volume" sets the main output's right side -- the drum's and the
-mandolin's -- as a proportion of the global volume, for matching it by ear to
-the mandolin, which isn't moved by it.  Under that, "Mandolin volume" is the
-mandolin's own, it and its voices together, from silent to double of where
-it starts, which is about 5dB over the input.  Only the drum, with its kits,
-the Grid Hat and the Feet, and the mandolin play on the right: every other
-fluidsynth channel is hard left, and the Breath Gate's own sounds -- its
-brushes' stir, the Tamb Shake, the scrapers, the riser and the wobble --
-go where the Breath Gate does rather than playing in stereo.  All four are
-remembered across launches; `$JAMMER_AUDIO_DEVICE`
+channel volume" sets the drums' stem as a proportion of the global volume,
+for matching it by ear to the mandolin, which isn't moved by it and which
+it shares the right of a two-output device with.  Under that, "Mandolin
+volume" is the mandolin's own, it and its voices together, from silent to
+double of where it starts, which is about 5dB over the input.  All four are
+remembered across launches.
+
+**The stems.**  Everything is mixed onto one of five mono stems, by what a
+sound person would want a fader for (`endpoint_stem` in `macapi.h`):
+
+| Stem | What's on it |
+|---|---|
+| Bass | the foot basses, Low, and the whistle's home-row voices |
+| Synths | every other fluidsynth endpoint, the drones included; the whistle's other voices and the vocal effects; the mandolin's voices; the Breath Gate's riser and wobble |
+| Mandolin | the mandolin and its chain, and the talkbox's return while it's the mandolin's |
+| Drums | the drum's kits, the Grid Hat and the Feet, and the Breath Gate's scrapers, Brushes and Tamb Shake |
+| Keys | [the Keyboard](#the-keyboard) |
+
+Into VSL Mixer (below) each is an input of its own.  Otherwise they're put
+on the device's outputs (`stem_output`), each output through a limiter:
+with five or more, one each in that order; with four, the keys share the
+mandolin's; with two -- which is how every device is opened so far -- the
+bass and the synths are on the left and the mandolin, the drums and the keys
+on the right, which is what the other musician's monitor wants and how the
+rig ran for years.
+
+`$JAMMER_AUDIO_DEVICE`
 overrides it (exact name or any substring, so "Scarlett" finds "Scarlett 2i2
 USB").  Without a choice it follows the system default, which on a laptop is
 the built-in speakers.
@@ -1112,13 +1146,15 @@ the built-in speakers.
 With an AudioBox 1818VSL, the box is a mixer: VSL Mixer
 (`~/code/vsl1818/VSLMixer`) does the mixing on the Mac.  Choose the 1818 as
 the output -- or leave it on the Scarlett, which falls back to the 1818 when
-it isn't plugged in -- and jammer plays its main left and right into VSL
-Mixer's inputs 1 and 2 instead of out of the 1818's jacks, so they get the
-mixer's EQ and compression and go to every aux.  The audio row says "→ VSL
-Mixer in 1-2".  VSL Mixer has to have **Inputs 1–2 from Jammer** on in its
-Setup.  The microphone side needs nothing special: jammer listens to the
-1818's inputs 1 and 2 itself, as it would the Scarlett's.  The talkbox keeps
-its own device.
+it isn't plugged in -- and jammer plays its five stems into VSL
+Mixer's inputs 1 to 5 instead of out of the 1818's jacks, so each gets the
+mixer's EQ and compression and can go to any output: one each for a sound
+person, and as much of each as a monitor mix wants, from a phone.  The
+audio row says "→ VSL Mixer in 1-5".  VSL Mixer has to have **Inputs 1–5
+from Jammer** on in its Setup.  It adds its own jack 4 to the drums, for the
+DTX's own sound.  The microphone side needs nothing special: jammer listens
+to the 1818's inputs 1 and 2 itself, as it would the Scarlett's.  The
+talkbox keeps its own device.
 
 The two apps share a ring in memory (`vsllink.h`; the same layout is in VSL
 Mixer's `Engine/jammer_link.h`).  Jammer still opens the 1818 for output,
@@ -1169,27 +1205,28 @@ settings as they are now.
 
 #### The talkbox
 
-There are three outputs: the main device's left and right, and a talkbox, on
+Besides the stems' outputs there's a talkbox, on
 a device of its own -- by default the "USB Audio Device", a C-Media card --
 the same on both its sides, since a talkbox's driver is one speaker.
 Nothing goes to it until **`TB`** (`F2`, "talk box") is on for something:
 then that endpoint, or with it selected the mandolin, plays out of the
-talkbox instead of its side of the main output.  An endpoint with `TB` on
+talkbox instead of on its stem.  An endpoint with `TB` on
 carries the tag in its key's corner, as the mandolin's key does.  Kick Duck,
 the trance gate, the Breath Gate's gate and the sweeps all still apply to
 what's sent.
 
 While anything has `TB` on, what the whistle's microphone, input 1, hears
-comes back onto the main output -- the talkbox's tube goes in your mouth, in
-front of it -- onto the right if the mandolin is one of them, since that's
-its side, and otherwise the left, after the right channel volume.  It fades
+comes back onto a stem -- the talkbox's tube goes in your mouth, in
+front of it -- the mandolin's if the mandolin is one of them, and
+otherwise the synths'.  It fades
 in and out over 10ms as `TB` comes and goes.
 
 The menu's **Talkbox output** picks the device; **Talkbox send from the
-left** and **from the right** set how much of what's sent from each side
-reaches it, so the drum and the mandolin can be matched to everything else
-by ear; and **Talkbox return volume** how loud the microphone comes back.
-All remembered.  A talkbox device that's unplugged is taken up again when it
+left** and **from the right** set how much of what's sent reaches it -- the
+drum's and the mandolin's are "the right", from the two-output fold, and
+everything else's "the left" -- so the drum and the mandolin can be matched
+to everything else by ear; and **Talkbox return volume** how loud the
+microphone comes back.  All remembered.  A talkbox device that's unplugged is taken up again when it
 comes back, and one that stops pulling audio is reopened, like the others.
 
 **Match Talkbox to Mandolin...**, under them, sets the mandolin through the

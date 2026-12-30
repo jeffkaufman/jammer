@@ -174,8 +174,13 @@ static void play_wobble(float* left, float* right, int len, bool on,
   if (!held && wobble.gain == 0) wobble.live = false;
 }
 
-static void render_breath_instruments(float* left, float* right, int len,
-                                      double sample_rate) {
+// The Breath Gate's own sounds: the Noise Riser and the Wobble into `left`
+// and `right`, and its percussion -- the scrapers, the Brushes, the Tamb
+// Shake -- into `perc_left` and `perc_right`, which are the drums' as much
+// as any kit is.
+static void render_breath_instruments(float* left, float* right,
+                                      float* perc_left, float* perc_right,
+                                      int len, double sample_rate) {
   unsigned fx = atomic_load_explicit(&audio_breath_fx, memory_order_relaxed);
   double blown = breath_blown(
     atomic_load_explicit(&audio_breath, memory_order_relaxed));
@@ -186,35 +191,37 @@ static void render_breath_instruments(float* left, float* right, int len,
   bool on = fx & BREATH_FX_GUIRO;
   if (breath_player_run(&guiro_player, on, &guiro, sizeof(guiro),
                         sample_rate, len)) {
-    play_scraper(&guiro, &guiro_player, &GUIRO_SOUND, left, right, len, on,
-                 blown, sample_rate);
+    play_scraper(&guiro, &guiro_player, &GUIRO_SOUND, perc_left, perc_right,
+                 len, on, blown, sample_rate);
   }
   on = fx & BREATH_FX_WASHBOARD;
   if (breath_player_run(&washboard_player, on, &washboard, sizeof(washboard),
                         sample_rate, len)) {
-    play_scraper(&washboard, &washboard_player, &WASHBOARD_SOUND, left, right,
-                 len, on, blown, sample_rate);
+    play_scraper(&washboard, &washboard_player, &WASHBOARD_SOUND, perc_left,
+                 perc_right, len, on, blown, sample_rate);
   }
   on = fx & BREATH_FX_GUIRA;
   if (breath_player_run(&guira_player, on, &guira, sizeof(guira),
                         sample_rate, len)) {
-    play_scraper(&guira, &guira_player, &GUIRA_SOUND, left, right, len, on,
-                 blown, sample_rate);
+    play_scraper(&guira, &guira_player, &GUIRA_SOUND, perc_left, perc_right,
+                 len, on, blown, sample_rate);
   }
   on = fx & BREATH_FX_BRUSH;
   if (breath_player_run(&brush_player, on, &brush, sizeof(brush),
                         sample_rate, len)) {
-    play_brush(left, right, len, on, blown, sample_rate);
+    play_brush(perc_left, perc_right, len, on, blown, sample_rate);
   }
   on = fx & BREATH_FX_TAMB;
   if (breath_player_run(&tamb_player, on, &tamb, sizeof(tamb), sample_rate,
                         len)) {
-    play_tamb(left, right, len, on, blown, sample_rate);
+    play_tamb(perc_left, perc_right, len, on, blown, sample_rate);
   }
   float gain = atomic_load_explicit(&audio_breath_gain, memory_order_relaxed);
   for (int i = 0; i < len; i++) {
     left[i] *= gain;
     right[i] *= gain;
+    perc_left[i] *= gain;
+    perc_right[i] *= gain;
   }
 }
 

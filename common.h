@@ -45,12 +45,15 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
 // channels above the drum, one of which was this one.  Any channel above the
 // endpoints will do; 15 is the last one and leaves the most room to grow
 // into.
-#define CHANNEL_PITCHED_KICK 15
+//
+// And moved again, to 32, which the Breath Gate's brushes had left free,
+// when the Keyboard took 15 to be an endpoint.
+#define CHANNEL_PITCHED_KICK 32
 
 // The kick from a percussion set, on a channel of its own so that Kick Duck
 // (macapi.h) can leave it out of what it ducks.  Mirrors the drum channel's
 // program and controllers, so it sounds the same.  Past the sixteen channels
-// the endpoints and pitched kick use, so the synth has thirty-two
+// the endpoints use, so the synth has thirty-two
 // (start_synth).
 #define CHANNEL_KICK 16
 
@@ -60,6 +63,7 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
 // brushes, a fluidsynth Brush kit, before the brushes became the Mac's own
 // stir; it's free.)
 #define CHANNEL_HAT 33
+
 #define HAT_KIT 25              // FluidR3's TR-808 set
 #define MIDI_HAT 42             // its closed hat
 
@@ -82,14 +86,14 @@ static inline double breath_blown(int breath) {
 }
 
 // What the breath controller is shaping or playing, one bit each: the
-// sweeps (the Mac's 4, 6 and 7), and the Breath Gate's percussion voices
+// sweeps (the Mac's 4 and 6), and the Breath Gate's percussion voices
 // when it's on and playing one.  jammermidilib.h works out which are on; the
 // Mac's audio (macapi.h) does them.  The sweeps come first
 // and in this order, since macapi.h numbers its filters by them.
 enum {
   BREATH_FX_SWEEP_BASS = 1 << 0,
   BREATH_FX_SWEEP_TREBLE = 1 << 1,
-  BREATH_FX_SWEEP_PEAK = 1 << 2,
+  // 1 << 2 was Sweep Peak's, which the Keyboard's key replaced.
   BREATH_FX_GUIRO = 1 << 3,
   BREATH_FX_WASHBOARD = 1 << 4,
   BREATH_FX_GUIRA = 1 << 5,
@@ -147,7 +151,12 @@ enum {
 // audio gates its channel), or instead any of its own voices together.  A
 // drone like the others otherwise.
 #define ENDPOINT_BREATH 14
-#define N_ENDPOINTS (ENDPOINT_BREATH+1)
+// The Keyboard: the piano itself, every note as it's played and as hard,
+// on the P-85's Grand Piano 2 or E.Piano 2, for when the keyboard at hand
+// isn't one whose own sound is wanted.  A stem of its own (the Mac's
+// BUS_KEYS), and the piano's sustain pedal is its.
+#define ENDPOINT_KEYBOARD 15
+#define N_ENDPOINTS (ENDPOINT_KEYBOARD+1)
 
 // Voice channels: three spare channels for each drone, past the kick's, so a
 // voice-led drone (jammermidilib.h's voice_lead) can play each of its notes on
@@ -226,6 +235,7 @@ typedef struct {
 #define CC_07 0x07
 #define CC_BALANCE 0x08
 #define CC_PAN 0x0a
+#define CC_SUSTAIN 0x40
 #define CC_11 0x0b
 
 #endif

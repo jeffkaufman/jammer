@@ -46,7 +46,7 @@ enum {
   GLOBAL_JIG, GLOBAL_DRUM_CHOOSES, GLOBAL_DRUM_CHOOSES_SOME,
   GLOBAL_ALL_DRUMS_DOWNBEAT, GLOBAL_FADED, GLOBAL_SPEECH_PICKS,
   GLOBAL_SPEECH_COMMANDS, GLOBAL_KICK_DUCK, GLOBAL_BASS_SWEEP,
-  GLOBAL_TREBLE_SWEEP, GLOBAL_PEAK_SWEEP, GLOBAL_VOICE_LEAD,
+  GLOBAL_TREBLE_SWEEP, GLOBAL_VOICE_LEAD,
 };
 
 // Colour families, so related keys read as a group.
@@ -157,8 +157,9 @@ static const Key KEYS[] = {
    LIT_GLOBAL_FLAG, GLOBAL_KICK_DUCK, NOLABEL, 1, 5, 1},
   {kVK_ANSI_6, TREBLE_SWEEP, 0, "6", "ST", "SWEEP\nTREBLE", GROUP_GLOBAL,
    LIT_GLOBAL_FLAG, GLOBAL_TREBLE_SWEEP, NOLABEL, 1, 6, 1},
-  {kVK_ANSI_7, PEAK_SWEEP, 0, "7", "SP", "SWEEP\nPEAK", GROUP_GLOBAL,
-   LIT_GLOBAL_FLAG, GLOBAL_PEAK_SWEEP, NOLABEL, 1, 7, 1},
+  // The piano's own sound, played by jammer rather than the keyboard.
+  {kVK_ANSI_7, KEY_KEYBOARD, KEY_SELECT_KEYBOARD, "7", "K", "Key\nboard",
+   GROUP_TOGGLE, LIT_EP_ON, ENDPOINT_KEYBOARD, NOLABEL, 1, 7, 1},
   // A second drone bass and chord, for layering two pads.  They sit over I
   // and O, where the first pair are.
   {kVK_ANSI_8, KEY_DRONE_BASS_2, KEY_SELECT_DRONE_BASS_2, "8", "Db2",
@@ -316,6 +317,7 @@ static const char* ENDPOINT_NAMES[N_ENDPOINTS] = {
   "Pad Bass",      // ENDPOINT_DRONE_BASS_2
   "Pad Chord",     // ENDPOINT_DRONE_CHORD_2
   "Breath Gate",   // ENDPOINT_BREATH
+  "Keyboard",      // ENDPOINT_KEYBOARD
 };
 
 #endif

@@ -489,13 +489,20 @@ static void record_talkbox(unsigned endpoints) {
 }
 
 // The Breath Gate's own sounds and the Feet, as play_breath_instruments mixes
-// them, onto the main output's two sides, `l` and `r`, and the talkbox's
-// buses, `tb_l` and `tb_r`, or let go if they're NULL.
+// them, onto the synths' stem, `l`, and the drums', `r` -- the left and the
+// right of a two-output device -- and the talkbox's buses, `tb_l` and
+// `tb_r`, or let go if they're NULL.
 static void play_breath_sides(float* l, float* r, float* tb_l, float* tb_r,
                               int len, double sr) {
-  static float spare[2][4800];
-  float* buses[N_BUSES] = {l, r, tb_l ? tb_l : spare[0],
-                           tb_r ? tb_r : spare[1]};
+  static float spare[5][4800];
+  float* buses[N_BUSES];
+  buses[BUS_KEYS] = spare[4];
+  buses[BUS_BASS] = spare[2];
+  buses[BUS_SYNTHS] = l;
+  buses[BUS_MANDOLIN] = spare[3];
+  buses[BUS_DRUMS] = r;
+  buses[BUS_TALKBOX_LEFT] = tb_l ? tb_l : spare[0];
+  buses[BUS_TALKBOX_RIGHT] = tb_r ? tb_r : spare[1];
   play_breath_instruments(buses, len, sr);
 }
 
@@ -504,10 +511,9 @@ static void test_breath_fx() {
   breath_hook = record_breath;
   struct { const char* cap; unsigned fx; } keys[] = {
     {"4", BREATH_FX_SWEEP_BASS}, {"6", BREATH_FX_SWEEP_TREBLE},
-    {"7", BREATH_FX_SWEEP_PEAK},
   };
   unsigned all = 0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 2; i++) {
     press(keys[i].cap);
     all |= keys[i].fx;
     CHECK(told_fx == all && lit(keys[i].cap), "%s didn't switch its sweep on",
@@ -519,7 +525,7 @@ static void test_breath_fx() {
   CHECK(told_fx == (all & ~BREATH_FX_SWEEP_TREBLE) && !lit("6"),
         "6 didn't switch only its own sweep off");
   press("esc");
-  CHECK(told_fx == 0 && !lit("4") && !lit("7"),
+  CHECK(told_fx == 0 && !lit("4") && !lit("6"),
         "escape didn't switch the sweeps off");
   breath_hook = NULL;
   full_reset();
@@ -662,7 +668,7 @@ static void test_percussion_bank_reaches_the_synth() {
 
   // A synth with no audio driver: we only want to ask it what it's set to.
   fl_settings = new_fluid_settings();
-  fluid_settings_setint(fl_settings, "synth.midi-channels", 32);
+  fluid_settings_setint(fl_settings, "synth.midi-channels", 48);
   fluid_settings_setstr(fl_settings, "synth.midi-bank-select", "gm");
   fl_synth = new_fluid_synth(fl_settings);
   fl_sfont_id = fluid_synth_sfload(fl_synth, "FluidR3_GM.sf2", 1);
@@ -782,7 +788,7 @@ static void test_p85_reaches_the_synth() {
     return;
   }
   fl_settings = new_fluid_settings();
-  fluid_settings_setint(fl_settings, "synth.midi-channels", 32);
+  fluid_settings_setint(fl_settings, "synth.midi-channels", 48);
   fluid_settings_setstr(fl_settings, "synth.midi-bank-select", "gm");
   fl_synth = new_fluid_synth(fl_settings);
   fl_sfont_id = fluid_synth_sfload(fl_synth, "FluidR3_GM.sf2", 1);
@@ -1319,7 +1325,7 @@ static void test_mandolin() {
 
 // A block of the mandolin through, from `in`, `n` samples at 48kHz; the
 // last one's output.
-static float mando_left_peak;  // what mando_run's last block put on the left
+static float mando_left_peak;  // what mando_run's last block put on the synths' stem
 
 static float mando_run(double hz, double amp, int n, bool harmonics) {
   static float in[480];
@@ -1336,23 +1342,20 @@ static float mando_run(double hz, double amp, int n, bool harmonics) {
     }
     mando_process(in, 480, 48000);
     last = mando_block[479] + mando_voice_block[479];
-    float left[480] = {0}, right[480] = {0};
-    float* out[2] = {left, right};
-    mando_add(out, 2, 480);
+    float stems[N_STEMS][480] = {{0}};
+    float* out[N_STEMS];
+    for (int b = 0; b < N_STEMS; b++) out[b] = stems[b];
+    const float* left = stems[BUS_SYNTHS];
+    mando_add(out, N_STEMS, 480);
     mando_left_peak = 0;
     for (int i = 0; i < 480; i++) {
       mando_left_peak = fmaxf(mando_left_peak, fabsf(left[i]));
     }
     float gain = atomic_load(&mando_gain);  // mando_add's, which it scales by
-    // Less whatever the limiter took off the last sample.
-    double to[2];
-    for (int side = 0; side < 2; side++) {
-      double env = mando_limiter[side].env;
-      to[side] = gain * (env > MANDO_LIMIT ? MANDO_LIMIT / env : 1);
-    }
-    CHECK(fabs(right[479] - to[1] * mando_block[479]) < 1e-6 &&
-          fabs(left[479] - to[0] * mando_voice_block[479]) < 1e-6,
-          "the mandolin on the right and its voices on the left");
+    CHECK(fabs(stems[BUS_MANDOLIN][479] - gain * mando_block[479]) < 1e-6 &&
+          fabs(left[479] - gain * mando_voice_block[479]) < 1e-6 &&
+          stems[BUS_BASS][479] == 0 && stems[BUS_DRUMS][479] == 0,
+          "the mandolin on its stem and its voices on the synths'");
   }
   return last;
 }
@@ -1683,35 +1686,47 @@ static void test_mandolin_effects() {
           20 * log10(through / plain));
   }
 
-  // The limiter: Driven and Boosted, with the volume all the way up and a
-  // loud mandolin, over whatever else is on each side, and neither side
-  // goes over it; and a quiet one's left alone.
+  // The outputs' limiter: Driven and Boosted, with the volume all the way up
+  // and a loud mandolin, over whatever else is on each side of a two-output
+  // device, and neither side goes over it; nor does each stem's own output
+  // on a device with four.
   mando_prepare(48000);
   mando_voices = MANDO_BIT(MANDO_DRIVE) | MANDO_BIT(MANDO_BOOST) |
                  MANDO_BIT(MANDO_DRONE);
   mando_publish();
   set_mando_gain(MAX_MANDO_GAIN);
   atomic_store(&audio_breath, BREATH_FULL);
-  float limit_peak = 0, limit_in = 0;
-  for (int b = 0; b < 100; b++) {
-    float in[480], left[480], right[480];
-    for (int k = 0; k < 480; k++) {
-      in[k] = mando_strum(b * 480 + k, 12000, false);
-      left[k] = right[k] = 0.5f;
+  for (int nout = 2; nout <= 4; nout += 2) {
+    float limit_peak = 0, limit_in = 0;
+    memset(out_limiter, 0, sizeof(out_limiter));
+    for (int b = 0; b < 100; b++) {
+      float in[480], stems[N_STEMS][480] = {{0}}, outs[4][480] = {{0}};
+      float* stem[N_STEMS];
+      float* out[4];
+      for (int k = 0; k < N_STEMS; k++) stem[k] = stems[k];
+      for (int k = 0; k < 4; k++) out[k] = outs[k];
+      for (int k = 0; k < 480; k++) {
+        in[k] = mando_strum(b * 480 + k, 12000, false);
+        stems[BUS_SYNTHS][k] = stems[BUS_DRUMS][k] = 0.5f;
+      }
+      mando_process(in, 480, 48000);
+      for (int k = 0; k < 480; k++) {
+        limit_in = fmaxf(limit_in, fabsf(0.5f + atomic_load(&mando_gain) *
+                                           mando_block[k]));
+      }
+      mando_add(stem, N_STEMS, 480);
+      stems_to_outputs(stem, out, nout, 480, 48000);
+      for (int k = 0; k < 480; k++) {
+        for (int ch = 0; ch < nout; ch++) {
+          limit_peak = fmaxf(limit_peak, fabsf(outs[ch][k]));
+        }
+      }
     }
-    mando_process(in, 480, 48000);
-    for (int k = 0; k < 480; k++) {
-      limit_in = fmaxf(limit_in, fabsf(0.5f + atomic_load(&mando_gain) *
-                                         mando_block[k]));
-    }
-    float* out[2] = {left, right};
-    mando_add(out, 2, 480);
-    for (int k = 0; k < 480; k++) {
-      limit_peak = fmaxf(limit_peak, fmaxf(fabsf(left[k]), fabsf(right[k])));
-    }
+    CHECK(limit_in > 1.2 && limit_peak <= OUT_LIMIT + 1e-6,
+          "with %d outputs the limiter let %.2f through of %.2f", nout,
+          limit_peak, limit_in);
   }
-  CHECK(limit_in > 1.2 && limit_peak <= MANDO_LIMIT + 1e-6,
-        "the limiter let %.2f through of %.2f", limit_peak, limit_in);
+  memset(out_limiter, 0, sizeof(out_limiter));
   set_mando_gain(1);
   atomic_store(&audio_breath, 0);
 
@@ -3567,7 +3582,7 @@ static void test_voice_channels_reach_the_synth() {
     return;
   }
   fl_settings = new_fluid_settings();
-  fluid_settings_setint(fl_settings, "synth.midi-channels", 32);
+  fluid_settings_setint(fl_settings, "synth.midi-channels", 48);
   fluid_settings_setstr(fl_settings, "synth.midi-bank-select", "gm");
   fl_synth = new_fluid_synth(fl_settings);
   fl_sfont_id = fluid_synth_sfload(fl_synth, "FluidR3_GM.sf2", 1);
@@ -5028,7 +5043,7 @@ static double tamb_shake(int breath, double settle, double seconds,
     tamb_clock += 5000000;
     if (b < (int)(settle * 200) || n >= 1000) continue;
     double w = 0;
-    for (int i = 0; i < 240; i++) w += (double)l[i] * l[i];
+    for (int i = 0; i < 240; i++) w += (double)r[i] * r[i];  // the drums'
     windows[n++] = sqrt(w / 240);
     sum += w;
   }
@@ -5156,8 +5171,8 @@ static void render_sides(unsigned fx, unsigned talkbox, double seconds,
   talkbox_set(0);
 }
 
-// fluidsynth's channels, each to its bus: on its side as it's panned, or
-// with its endpoint's TB on, folded to mono on its side's talkbox bus.  The
+// fluidsynth's channels, each to its bus, folded to mono: its stem, or with
+// its endpoint's TB on, its side's talkbox bus.  The
 // drum's kick, pitched kick and Grid Hat follow the drum, and the brushes
 // the Breath Gate.
 static void test_channels_follow_tb() {
@@ -5169,6 +5184,8 @@ static void test_channels_follow_tb() {
   }
   const struct { int ch, ep; const char* name; } CHANNELS[] = {
     {ENDPOINT_FLEX, ENDPOINT_FLEX, "flex"},
+    {ENDPOINT_FOOTBASS_2, ENDPOINT_FOOTBASS_2, "a foot bass"},
+    {ENDPOINT_LOW, ENDPOINT_LOW, "the piano's low notes"},
     {voice_channel_base(ENDPOINT_DRONE_CHORD) + 1, ENDPOINT_DRONE_CHORD,
      "a drone's voice channel"},
     {CHANNEL_DRUM, ENDPOINT_DRUM, "the drum"},
@@ -5176,37 +5193,42 @@ static void test_channels_follow_tb() {
     {CHANNEL_PITCHED_KICK, ENDPOINT_DRUM, "the pitched kick"},
     {CHANNEL_HAT, ENDPOINT_DRUM, "the Grid Hat"},
   };
-  // The main output at the global volume, and the talkbox's without it.
+  // The stems at the global volume, and the talkbox's without it.
   float g = atomic_load(&main_synth_gain);
 #define NEAR(x, want) (fabsf((x) - (want)) < 1e-6f)
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 8; i++) {
+    bool right = CHANNELS[i].ep == ENDPOINT_DRUM;
+    bool bass = CHANNELS[i].ep == ENDPOINT_FOOTBASS_2 ||
+                CHANNELS[i].ep == ENDPOINT_LOW;
+    int stem = right ? BUS_DRUMS : bass ? BUS_BASS : BUS_SYNTHS;
     for (int tb = 0; tb < 2; tb++) {
       float b[N_BUSES][4] = {{0}};
-      float* buses[N_BUSES] = {b[0], b[1], b[2], b[3]};
+      float* buses[N_BUSES];
+      for (int k = 0; k < N_BUSES; k++) buses[k] = b[k];
       talkbox_set(tb ? 1u << CHANNELS[i].ep : 0);
       mix_channel(buses, bufs, CHANNELS[i].ch, 4, NULL);
-      bool right = CHANNELS[i].ep == ENDPOINT_DRUM;
+      int to = !tb ? stem : right ? BUS_TALKBOX_RIGHT : BUS_TALKBOX_LEFT;
+      bool alone = true;
+      for (int k = 0; k < N_BUSES; k++) {
+        if (k != to && b[k][3] != 0) alone = false;
+      }
       if (!tb) {
-        CHECK(NEAR(b[BUS_LEFT][3], 0.5f * g) &&
-              NEAR(b[BUS_RIGHT][3], 0.25f * g) &&
-              b[BUS_TALKBOX_LEFT][3] == 0 && b[BUS_TALKBOX_RIGHT][3] == 0,
-              "%s should be on the main output as it's panned",
-              CHANNELS[i].name);
+        CHECK(NEAR(b[to][3], 0.75f * g) && alone,
+              "%s should be on the %s stem, alone", CHANNELS[i].name,
+              right ? "drums'" : bass ? "bass's" : "synths'");
       } else {
-        int to = right ? BUS_TALKBOX_RIGHT : BUS_TALKBOX_LEFT;
-        CHECK(b[BUS_LEFT][3] == 0 && b[BUS_RIGHT][3] == 0 &&
-              b[to][3] == 0.75f && b[BUS_TALKBOX_LEFT + BUS_TALKBOX_RIGHT -
-                                     to][3] == 0,
+        CHECK(b[to][3] == 0.75f && alone,
               "with TB, %s should be on the talkbox from the %s, alone",
               CHANNELS[i].name, right ? "right" : "left");
       }
     }
     // Another endpoint's TB leaves it be.
     float b[N_BUSES][4] = {{0}};
-    float* buses[N_BUSES] = {b[0], b[1], b[2], b[3]};
+    float* buses[N_BUSES];
+    for (int k = 0; k < N_BUSES; k++) buses[k] = b[k];
     talkbox_set(~(1u << CHANNELS[i].ep) & ((1u << N_ENDPOINTS) - 1));
     mix_channel(buses, bufs, CHANNELS[i].ch, 4, NULL);
-    CHECK(NEAR(b[BUS_LEFT][3], 0.5f * g) && b[BUS_TALKBOX_LEFT][3] == 0 &&
+    CHECK(NEAR(b[stem][3], 0.75f * g) && b[BUS_TALKBOX_LEFT][3] == 0 &&
           b[BUS_TALKBOX_RIGHT][3] == 0,
           "others' TB shouldn't move %s", CHANNELS[i].name);
   }
@@ -5229,6 +5251,67 @@ static void test_channels_follow_tb() {
   full_reset();
 }
 
+// The Keyboard, on 7: the piano as a piano -- the P-85's grand, each note
+// as hard as it's struck -- with E.Piano 2 a key away, the sustain pedal
+// its, and a stem of its own.
+static bool always(void) { return true; }
+
+static void test_keyboard() {
+  full_reset();
+  CHECK(!c->on[ENDPOINT_KEYBOARD],
+        "sharing an output, the Keyboard should be off after a full reset");
+  keyboard_starts_on_hook = always;
+  full_reset();
+  keyboard_starts_on_hook = NULL;
+  midi_tap = tap_midi;
+  CHECK(c->on[ENDPOINT_KEYBOARD] && lit("7"),
+        "with an output of its own, the Keyboard should be on after a full "
+        "reset");
+  press("7");
+  CHECK(!c->on[ENDPOINT_KEYBOARD] && !lit("7"),
+        "7 should switch the Keyboard off");
+  press("7");
+  CHECK(c->on[ENDPOINT_KEYBOARD] && lit("7"), "7 should switch the Keyboard on");
+  CHECK(c->voices[ENDPOINT_KEYBOARD] == VOICE_P85_GPIANO2 &&
+        c->vel[ENDPOINT_KEYBOARD],
+        "the Keyboard should start on Grand Piano 2, with VEL: voice %d",
+        c->voices[ENDPOINT_KEYBOARD]);
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 72, 33);
+  bool heard = false;
+  for (int i = 0; i < n_tapped; i++) {
+    if (tapped[i].action == MIDI_ON && tapped[i].channel == ENDPOINT_KEYBOARD &&
+        tapped[i].note == 72 && tapped[i].velocity == 33) heard = true;
+  }
+  CHECK(heard, "a piano note should play on the Keyboard as hard as struck");
+  handle_piano(MIDI_OFF, 72, 0);
+  n_tapped = 0;
+  handle_cc(CC_SUSTAIN, 127);
+  CHECK(n_tapped == 1 && tapped[0].action == MIDI_CC &&
+        tapped[0].note == CC_SUSTAIN && tapped[0].velocity == 127 &&
+        tapped[0].channel == ENDPOINT_KEYBOARD,
+        "the sustain pedal should be the Keyboard's");
+  handle_cc(CC_SUSTAIN, 0);
+  strike("7", true);
+  press("N");
+  CHECK(c->selected_endpoint == ENDPOINT_KEYBOARD &&
+        c->voices[ENDPOINT_KEYBOARD] == VOICE_P85_EPIANO2,
+        "shift-7 then N should put the Keyboard on E.Piano 2");
+  press("7");
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 72, 33);
+  CHECK(count_tapped(MIDI_ON, 72, ENDPOINT_KEYBOARD) == 0,
+        "switched off, the Keyboard shouldn't play");
+  handle_piano(MIDI_OFF, 72, 0);
+  CHECK(endpoint_stem(ENDPOINT_KEYBOARD) == BUS_KEYS &&
+        stem_output(BUS_KEYS, 2) == 1 && stem_output(BUS_KEYS, 4) == 2 &&
+        stem_output(BUS_KEYS, 8) == 4,
+        "the Keyboard's stem: the right of two outputs, the mandolin's of "
+        "four, its own of more");
+  midi_tap = NULL;
+  full_reset();
+}
+
 static void test_breath_sounds_follow_tb() {
   const struct { unsigned fx; const char* name; } VOICES[] = {
     {BREATH_FX_GUIRO, "guiro"}, {BREATH_FX_WASHBOARD, "washboard"},
@@ -5237,11 +5320,14 @@ static void test_breath_sounds_follow_tb() {
     {BREATH_FX_TAMB, "tamb shake"},
   };
   for (int v = 0; v < 7; v++) {
+    // Its percussion is the drums', on their stem; the rest the synths'.
+    bool perc = !(VOICES[v].fx & (BREATH_FX_RISER | BREATH_FX_WOBBLE));
     double l, r, t;
     render_sides(VOICES[v].fx, 0, 0.5, &l, &r, &t);
+    if (perc) { double swap = l; l = r; r = swap; }
     CHECK(l > 1e-5 && r == 0 && t == 0,
-          "%s should be on the left alone: %.6f, %.6f, %.6f",
-          VOICES[v].name, l, r, t);
+          "%s should be on the %s stem alone: %.6f, %.6f, %.6f",
+          VOICES[v].name, perc ? "drums'" : "synths'", l, r, t);
     render_sides(0, 0, 0.5, &l, &r, &t);  // let it stop
     render_sides(VOICES[v].fx, 1u << ENDPOINT_BREATH, 0.5, &l, &r, &t);
     CHECK(t > 1e-5 && l == 0 && r == 0, "with TB, %s should be on the "
@@ -5249,8 +5335,9 @@ static void test_breath_sounds_follow_tb() {
     // Not the drum's TB, which isn't the Breath Gate's.
     render_sides(0, 0, 0.5, &l, &r, &t);
     render_sides(VOICES[v].fx, 1u << ENDPOINT_DRUM, 0.5, &l, &r, &t);
-    CHECK(l > 1e-5 && t == 0, "the drum's TB moved %s: %.6f, %.6f",
-          VOICES[v].name, l, t);
+    CHECK((perc ? r : l) > 1e-5 && t == 0,
+          "the drum's TB moved %s: %.6f, %.6f, %.6f", VOICES[v].name, l, r,
+          t);
     render_sides(0, 0, 0.5, &l, &r, &t);
   }
   breath_set(0, 0);
@@ -5478,6 +5565,7 @@ int main() {
   test_every_kick_plays();
   test_tambourines();
   test_brush_swish();
+  test_keyboard();
   test_breath_sounds_follow_tb();
   test_channels_follow_tb();
   test_grid_hat_on_the_pedals();

@@ -387,20 +387,21 @@ static bool talkbox_wanted_now(void) {
     atomic_load_explicit(&mando_pub_talkbox, memory_order_relaxed);
 }
 
-// What the microphone heard this block, back onto the main output, while
-// anything has TB on.  After the right's level: audio_after_alt_hook.
+// What the microphone heard this block, back onto a stem, while anything
+// has TB on: the mandolin's if it's the mandolin's TB, or the synths'.
+// `out` is the stems: audio_after_alt_hook.
 static void talkbox_return_add(float** out, int nout, int len) {
   int have = whistle_input_block_len;
   whistle_input_block_len = 0;
   float target = talkbox_wanted_now()
     ? atomic_load_explicit(&talkbox_return_gain, memory_order_relaxed) : 0;
-  if (have != len || nout < 1) {
+  if (have != len || nout < N_STEMS) {
     talkbox_return_now = 0;  // nothing heard: start again from silence
     return;
   }
   if (target == 0 && talkbox_return_now == 0) return;
   bool mando = atomic_load_explicit(&mando_pub_talkbox, memory_order_relaxed);
-  float* to = out[mando && nout >= 2 ? 1 : 0];
+  float* to = out[mando ? BUS_MANDOLIN : BUS_SYNTHS];
   float step = (float)(1000.0 / (synth_sample_rate * TALKBOX_RETURN_FADE_MS));
   float g = talkbox_return_now;
   for (int i = 0; i < len; i++) {
@@ -480,8 +481,8 @@ static void talkbox_match_listen(int len) {
   }
 }
 
-// The audio thread's after-the-right's-level: the talkbox's return, and the
-// mandolin.
+// The audio thread's, after the whistle's has taken the block of input: the
+// talkbox's return, and the mandolin.
 static void talkbox_after_alt(float** out, int nout, int len) {
   talkbox_match_listen(len);
   talkbox_return_add(out, nout, len);

@@ -935,28 +935,12 @@ static struct {
   long shimmer_tail;  // frames it has left to ring
 } mando;
 
-// The limiter mando_add puts on each side once the mandolin's on it, so
-// nothing on it -- Drive, Boost, the volume turned up,
-// whatever else is on that side with it -- ever clips.  Quiet enough and it
-// does nothing; over MANDO_LIMIT it comes down right away, on the sample
-// that went over, and back up over MANDO_LIMIT_RELEASE_S.  About -1dBFS.
-#define MANDO_LIMIT 0.89
-#define MANDO_LIMIT_RELEASE_S 0.080
-
-typedef struct {
-  double env;  // the peak it's holding down to MANDO_LIMIT, falling back
-} MandoLimiter;
-
-static MandoLimiter mando_limiter[3];  // left, right, talkbox
-static double mando_limit_release;
-
-static void mando_limit(MandoLimiter* l, float* buf, int len) {
-  for (int i = 0; i < len; i++) {
-    double a = fabs(buf[i]);
-    l->env = a > l->env ? a : l->env + (a - l->env) * mando_limit_release;
-    if (l->env > MANDO_LIMIT) buf[i] = (float)(buf[i] * MANDO_LIMIT / l->env);
-  }
-}
+// The limiter mando_add puts on what it sends the talkbox, so Drive, Boost
+// or the volume turned up never clip its device: the outputs' own
+// (macapi.h's out_limit), which is what keeps the mandolin's stem from
+// clipping too.
+static OutLimiter mando_talkbox_limiter;
+static double mando_rate;
 
 // Its block, summed onto the right by mando_add after the right's level, and
 // its voices', onto the left.  As long as the longest block
@@ -1005,8 +989,8 @@ static void mando_prepare(double rate) {
   mando.tonal_attack = 1 - exp(-1 / (rate * TONAL_ATTACK_S));
   mando.tonal_release = 1 - exp(-1 / (rate * TONAL_RELEASE_S));
   mando.shimmer_tail = 0;
-  memset(mando_limiter, 0, sizeof(mando_limiter));
-  mando_limit_release = 1 - exp(-1 / (rate * MANDO_LIMIT_RELEASE_S));
+  memset(&mando_talkbox_limiter, 0, sizeof(mando_talkbox_limiter));
+  mando_rate = rate;
   mando_block_len = 0;
 }
 
@@ -1186,25 +1170,24 @@ static void mando_process(const float* in, int len, double rate) {
   }
 }
 
-// Onto the right channel, or with TB on the talkbox's right-side bus, and
-// its voices onto the left, or all onto the only one on a mono device, and
-// each limited.  After the right's level: see the top.  On the audio thread.
+// Onto its stem, or with TB on the talkbox's right-side bus, limited, and
+// its voices onto the synths'.  `out` is the stems (macapi.h's BUS_*).  On
+// the audio thread.
 static void mando_add(float** out, int nout, int len) {
-  if (nout < 1 || mando_block_len != len) {
+  if (nout < N_STEMS || mando_block_len != len) {
     mando_block_len = 0;
     return;
   }
-  bool talkbox = talkbox_block_fits &&
+  bool talkbox =
     atomic_load_explicit(&mando_pub_talkbox, memory_order_relaxed);
-  float* right = talkbox ? talkbox_bus[1] : out[nout >= 2 ? 1 : 0];
-  float* voices = out[0];
+  float* own = talkbox ? talkbox_bus[1] : out[BUS_MANDOLIN];
+  float* voices = out[BUS_SYNTHS];
   float gain = atomic_load_explicit(&mando_gain, memory_order_relaxed);
   for (int i = 0; i < len; i++) {
-    right[i] += gain * mando_block[i];
+    own[i] += gain * mando_block[i];
     voices[i] += gain * mando_voice_block[i];
   }
-  mando_limit(&mando_limiter[0], voices, len);
-  if (right != voices) mando_limit(&mando_limiter[talkbox ? 2 : 1], right, len);
+  if (talkbox) out_limit(&mando_talkbox_limiter, own, len, mando_rate);
   mando_block_len = 0;
 }
 

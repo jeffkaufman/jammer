@@ -16,9 +16,9 @@
 #include <math.h>
 #include "common.h"
 
-static int cc11[16], cc7[16], prog[16], bank[16];
-static bool saw_cc11[16];
-static int note_ons[16];  // how many note-ons each channel has been sent
+static int cc11[48], cc7[48], prog[48], bank[48];
+static bool saw_cc11[48];
+static int note_ons[48];  // how many note-ons each channel has been sent
 
 uint64_t now(void) {
   struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -26,14 +26,14 @@ uint64_t now(void) {
 }
 int attempt(int r, char* m) { return r; }
 void send_midi(int action, int note, int velocity, int endpoint) {
-  if (endpoint < 0 || endpoint > 15) return;
+  if (endpoint < 0 || endpoint > 47) return;
   if (action == MIDI_CC && note == 0x0b) { cc11[endpoint] = velocity;
                                            saw_cc11[endpoint] = true; }
   if (action == MIDI_CC && note == 0x07) cc7[endpoint] = velocity;
   if (action == MIDI_ON) note_ons[endpoint]++;
 }
 void choose_voice(int channel, int bank_num, int voice) {
-  if (channel < 0 || channel > 15) return;
+  if (channel < 0 || channel > 47) return;
   prog[channel] = voice;
   bank[channel] = bank_num;
 }
