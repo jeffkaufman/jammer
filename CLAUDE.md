@@ -10,6 +10,8 @@
   soundfont below B2).  To get
   them working on a new computer, follow "On a new computer: the P-85 voices"
   in README.md.
+- The drum's DTX500 kits are the same: `samples/dtx500/dtx500.sf2`, built by
+  `dtx500-sf2.py` from the recordings beside it.
 - Never commit anything under `samples/`, and never put it into Jammer.app,
   Jammer.zip or anything else handed out: Yamaha allows copies of its sounds
   for personal use only.

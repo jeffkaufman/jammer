@@ -174,6 +174,44 @@ static const Named KIT_NAMES[] = {
   {"Room 2", KIT_ROOM2}, {"Room 6", KIT_ROOM6}, {"Synth", KIT_SYNTH},
 };
 
+// The DTX500's kits, from their own soundfont, which has their levels: against
+// each other as the DTX500 has them.  All together they come out as loud as the
+// rest at a firm hit, with the loudest of them at full scale; this checks that
+// they still do.
+#define DTX_KIT_SOUNDFONT "samples/dtx500/dtx500.sf2"
+#define DTX_VELOCITY 100
+
+// Prints them, unless checking, and returns how far over the reference they
+// are altogether, dB: the average of the kits' kicks, and of everything else.
+static double measure_dtx_kits(const double* target, bool check) {
+  static const char* SOUND[] = {"kick", "rim", "hihat", "ride"};
+  static const int NOTE[] = {MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM,
+                             MIDI_DRUM_OUT_CLOSED_HIHAT, MIDI_DRUM_OUT_RIDE};
+  static const int TARGET[] = {SND_KICK, SND_RIM, SND_HIHAT, SND_RIDE};
+  double sum[4] = {0};
+  int n = 0;
+  if (!check) {
+    printf("\nthe DTX500's kits at velocity %d, against the reference:\n",
+           DTX_VELOCITY);
+  }
+  for (int kit = KIT_DTX_61; kit <= KIT_DTX_70; kit++, n++) {
+    if (!check) printf("%-8d", KITS[kit].program);
+    for (int s = 0; s < 4; s++) {
+      double off = measure(DTX_BANK, KITS[kit].program, NOTE[s], DTX_VELOCITY,
+                           0) - target[TARGET[s]];
+      sum[s] += off;
+      if (!check) printf(" %s %+6.1f  ", SOUND[s], off);
+    }
+    if (!check) printf("\n");
+  }
+  if (!check) {
+    printf("average ");
+    for (int s = 0; s < 4; s++) printf(" %s %+6.1f  ", SOUND[s], sum[s] / n);
+    printf("\n");
+  }
+  return (sum[0] / n + (sum[1] + sum[2] + sum[3]) / (3 * n)) / 2;
+}
+
 int main(int argc, char** argv) {
   bool verbose = argc > 1 && strcmp(argv[1], "--verbose") == 0;
   bool check = argc > 1 && strcmp(argv[1], "--check") == 0;
@@ -276,6 +314,19 @@ int main(int argc, char** argv) {
       printf(" %5.1f %+6.1f %5.2f  ", now_db, off, want_scale);
     }
     if (!check) printf("\n");
+  }
+
+  if (access(DTX_KIT_SOUNDFONT, R_OK) == 0) {
+    int main_sfont = sfont_id;
+    sfont_id = fluid_synth_sfload(synth, DTX_KIT_SOUNDFONT, 0);
+    double off = measure_dtx_kits(target, check);
+    sfont_id = main_sfont;
+    if (!check) {
+      printf("altogether %+.1f dB\n\n", off);
+    } else if (fabs(off) > LEVEL_TOLERANCE_DB) {
+      printf("FAIL: the DTX500's kits are %+.1f dB from the reference\n", off);
+      failures++;
+    }
   }
 
   if (check) {

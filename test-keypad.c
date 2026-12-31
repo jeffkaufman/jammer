@@ -181,19 +181,35 @@ static void test_voices() {
   CHECK(c->selected_endpoint == ENDPOINT_DRUM, "shift-tab didn't select drums");
   press("Z");
   press("A");
-  CHECK(c->drum_voice == KIT_RIM, "A didn't pick the rim kit");
-  CHECK(lit("A"), "A should be lit for the rim kit");
+  CHECK(c->drum_voice == KIT_DTX_61, "A didn't pick the DTX500's 61");
+  CHECK(lit("A"), "A should be lit for 61");
   // The lit kit's key again: no kit at all, and nothing lit.
   press("A");
   CHECK(c->drum_voice == KIT_NONE && !lit("A") && !lit("Z"),
         "A again should switch the kit off");
   press("A");
-  CHECK(c->drum_voice == KIT_RIM && lit("A"), "and A again should pick Rim");
+  CHECK(c->drum_voice == KIT_DTX_61 && lit("A"), "and A again should pick 61");
   CHECK(c->voices[ENDPOINT_FLEX] == 75, "picking a drum changed a voice");
 
   press("Z");
-  CHECK(c->drum_voice == KIT_808_A, "Z didn't pick the first 808 kit");
-  CHECK(lit("Z"), "Z should be lit for the 808 kit");
+  CHECK(c->drum_voice == KIT_DTX_64, "Z didn't pick the DTX500's 64");
+  CHECK(lit("Z"), "Z should be lit for 64");
+  // The rest of the DTX500's.
+  static const struct { const char* key; int kit, number; } DTX_KEYS[] = {
+    {"A", KIT_DTX_61, 61}, {"F", KIT_DTX_62, 62}, {"G", KIT_DTX_63, 63},
+    {"X", KIT_DTX_65, 65}, {"C", KIT_DTX_66, 66}, {"V", KIT_DTX_68, 68},
+    {"B", KIT_DTX_69, 69}, {"N", KIT_DTX_70, 70}, {"Z", KIT_DTX_64, 64},
+  };
+  for (int i = 0; i < 9; i++) {
+    press(DTX_KEYS[i].key);
+    CHECK(c->drum_voice == DTX_KEYS[i].kit && lit(DTX_KEYS[i].key) &&
+          KITS[c->drum_voice].program == DTX_KEYS[i].number &&
+          kit_bank(c->drum_voice) == DTX_BANK &&
+          atoi(key_current_label(key_for_cap(DTX_KEYS[i].key))) ==
+          DTX_KEYS[i].number,
+          "%s should be the DTX500's %d", DTX_KEYS[i].key,
+          DTX_KEYS[i].number);
+  }
   CHECK(c->voices[ENDPOINT_FLEX] == 75, "picking a kit changed a voice");
   // F1 puts the kit back too, as it does every other endpoint's voice.
   press("F1");
@@ -204,10 +220,9 @@ static void test_voices() {
   // The voice keys with no kit on them do nothing at all with the drum
   // selected -- in particular they must not fall through and set a melodic
   // voice on a channel that's playing a percussion set.
-  // S, D, F and G are the Feet, the Stompy Feet, the Bare Feet and the
-  // Hand Drums, but only with the Mac's sound for them, and there's none
-  // here.
-  const char* blank[] = {"S", "D", "F", "G", "B", "N"};
+  // S and D are the Feet and the Stompy Feet, but only with the Mac's sound
+  // for them, and there's none here.
+  const char* blank[] = {"S", "D"};
   for (int i = 0; i < (int)(sizeof(blank) / sizeof(blank[0])); i++) {
     int was_kit = c->drum_voice;
     int was_voice = c->voices[ENDPOINT_DRUM];
@@ -249,7 +264,7 @@ static void test_voices() {
   CHECK(pitched_kick_note == -1,
         "silencing the drum left the pitched kick ringing");
 
-  press("A");
+  select_drum_kit(KIT_RIM);
   CHECK(KITS[c->drum_voice].kick_program == NO_PITCHED_KICK,
         "the Rim kit shouldn't have a pitched kick");
   CHECK(pitched_kick_note == -1,
@@ -2902,8 +2917,9 @@ static void test_spoken_presses() {
   CHECK(strcmp(PHRASE(true, "press", "saw", "lead"), "") == 0,
         "and B, N and M do nothing, so don't answer");
   select_ep("tab");
-  CHECK(strcmp(PHRASE(true, "press", "room", "two"), "press C") == 0,
-        "with the drum selected, room 2 is on C");
+  CHECK(strcmp(PHRASE(true, "press", "kit", "66"), "press C") == 0 &&
+        strcmp(PHRASE(true, "press", "kit", "sixty", "six"), "press C") == 0,
+        "with the drum selected, kit 66 is on C");
   strike("1", true);
   CHECK(strcmp(PHRASE(true, "press", "reese"), "press D") == 0,
         "with the whistle selected, reese is on D");
@@ -3757,6 +3773,71 @@ static void play_kick_after(double offset_beats) {
   handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
 }
 
+static int tapped_velocity(int note, int channel);  // below
+
+// The DTX500's kits play what the pedals hit, as hard as they're hit, and
+// nothing else: not the pattern, whatever keys it's on, nor the breath.
+static void test_dtx_kits() {
+  full_reset();
+  midi_tap = tap_midi;
+  c->on[ENDPOINT_DRUM] = true;
+  c->selected_endpoint = ENDPOINT_DRUM;
+  press("A");
+  handle_cc(CC_BREATH, BREATH_FULL);
+  static const struct { int pedal, note, channel; } PEDALS[] = {
+    {MIDI_DRUM_IN_KICK, MIDI_DRUM_OUT_KICK_2, CHANNEL_KICK},
+    {MIDI_DRUM_IN_SNARE, MIDI_DRUM_OUT_RIM, CHANNEL_DRUM},
+    {MIDI_DRUM_IN_CRASH, MIDI_DRUM_OUT_RIDE, CHANNEL_DRUM},
+    {MIDI_DRUM_IN_HIHAT, MIDI_DRUM_OUT_CLOSED_HIHAT, CHANNEL_DRUM},
+  };
+  for (int p = 0; p < 4; p++) {
+    for (int v = 1; v <= 127; v += 63) {
+      dtx_ride_ns = 0;
+      n_tapped = 0;
+      handle_feet(MIDI_ON, PEDALS[p].pedal, v);
+      CHECK(count_tapped(MIDI_ON, -1, CHANNEL_DRUM) +
+            count_tapped(MIDI_ON, -1, CHANNEL_KICK) == 1 &&
+            tapped_velocity(PEDALS[p].note, PEDALS[p].channel) == v,
+            "pedal %d at %d should be its own sound, once, at that", p, v);
+    }
+  }
+  n_tapped = 0;
+  play_kick_after(1);
+  for (int s = 0; s < N_SUBBEATS; s++) arpeggiate_drum(s, now());
+  CHECK(count_tapped(MIDI_ON, -1, CHANNEL_KICK) == 1 &&
+        count_tapped(MIDI_ON, -1, CHANNEL_DRUM) == 0,
+        "a kick should be a kick, with no hats and no second one");
+  CHECK(kit_gain() == 1, "the breath shouldn't turn it up");
+
+  // Pedal 4 cuts pedal 3 off, but not when pedal 3 is what set it off.
+  n_tapped = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_CRASH, 127);
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, 10);
+  CHECK(count_tapped(MIDI_ON, MIDI_DRUM_OUT_CLOSED_HIHAT, CHANNEL_DRUM) == 0,
+        "pedal 3's crosstalk shouldn't cut it off");
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, 90);
+  CHECK(count_tapped(MIDI_ON, MIDI_DRUM_OUT_CLOSED_HIHAT, CHANNEL_DRUM) == 1,
+        "a real pedal 4 should play, however soon");
+
+  // The keys that do nothing on them say so; and are back on another kit.
+  static const char* DEAD[] = {"J", "K", "L", ";", "'", "P", "[", ",", ".",
+                               "M"};
+  for (int i = 0; i < 10; i++) {
+    CHECK(key_is_dead(key_for_cap(DEAD[i])), "%s should be dead on 61",
+          DEAD[i]);
+  }
+  CHECK(!key_is_dead(key_for_cap("H")) && !key_is_dead(key_for_cap("F2")) &&
+        !key_is_dead(key_for_cap("A")), "the Grid Hat, TB and kits shouldn't");
+  select_drum_kit(KIT_RIM);
+  for (int i = 0; i < 10; i++) {
+    CHECK(!key_is_dead(key_for_cap(DEAD[i])), "%s should be live on Rim",
+          DEAD[i]);
+  }
+  handle_cc(CC_BREATH, 0);
+  midi_tap = NULL;
+  full_reset();
+}
+
 static void test_every_kick_plays() {
   full_reset();
   midi_tap = tap_midi;
@@ -3991,8 +4072,8 @@ static void test_tambourines() {
   CHECK(strcmp(phrase(spoken_hat, 3, true), "press H") == 0,
         "'press grid hat'");
   press("H");
-  CHECK(c->drum_grid_hat && lit("H") && c->drum_voice == KIT_RIM &&
-        lit("A"), "H should switch the Grid Hat on, over the kit");
+  CHECK(c->drum_grid_hat && lit("H") && c->drum_voice == KIT_RIM,
+        "H should switch the Grid Hat on, over the kit");
   handle_cc(CC_BREATH, 0);
   n_tapped = 0;
   hat_for(150);
@@ -4046,7 +4127,7 @@ static void test_tambourines() {
   // plays as ever under it.
   handle_cc(CC_BREATH, 60);
   press("Z");
-  CHECK(c->drum_voice == KIT_808_A && lit("Z") && lit("H"),
+  CHECK(c->drum_voice == KIT_DTX_64 && lit("Z") && lit("H"),
         "picking a kit should leave the Grid Hat on");
   n_tapped = 0;
   hat_for(300);
@@ -4306,7 +4387,7 @@ static void test_feet() {
   // And on another kit: none of the Feet, and that kit's own sounds.
   select_ep("tab");
   press("tab");
-  press("A");
+  select_drum_kit(KIT_RIM);
   CHECK(feet_subbeats(0, false, 0, true, got) == 0,
         "on the rim kit the Feet should be silent");
   select_ep("tab");
@@ -4351,9 +4432,7 @@ static void test_feet() {
   // The Bare Feet: each pedal a sound of their own, as hard as it's hit --
   // a firm 100 where the firm recordings were -- and at the drum's level
   // whatever the velocity, the recordings being as loud as they were hit.
-  press("F");
-  CHECK(c->drum_voice == KIT_BARE_FEET && lit("F") && !lit("D"),
-        "F should pick the Bare Feet");
+  select_drum_kit(KIT_BARE_FEET);
   // Their hihat and ride pedals play each other's.
   const int bare_kinds[4] = {FEET_BARE_KICK, FEET_BARE_SNARE,
                              FEET_BARE_RIDE, FEET_BARE_HIHAT};
@@ -4370,9 +4449,7 @@ static void test_feet() {
   // The Hand Drums: the same, their own sounds, the hihat's on the hat.
   const int hand_kinds[4] = {FEET_HAND_KICK, FEET_HAND_SNARE,
                              FEET_HAND_HIHAT, FEET_HAND_RIDE};
-  press("G");
-  CHECK(c->drum_voice == KIT_HAND_DRUMS && lit("G") && !lit("F"),
-        "G should pick the Hand Drums");
+  select_drum_kit(KIT_HAND_DRUMS);
   for (int p = 0; p < 4; p++) {
     n_feet_heard = 0;
     handle_feet(MIDI_ON, pedals[p], 100);
@@ -4381,7 +4458,7 @@ static void test_feet() {
           fabs(feet_heard[0].hard - BARE_FIRM) < 1e-9,
           "on the Hand Drums pedal %d should be their step", p);
   }
-  press("F");
+  select_drum_kit(KIT_BARE_FEET);
   const int bare_vels[3] = {40, 100, 127};
   double bare_hard[3], bare_level[3];
   for (int v = 0; v < 3; v++) {
@@ -5298,7 +5375,7 @@ static void test_keyboard() {
 }
 
 // The rig's modes: in D jammer plays all the drums, so the drum starts on, on
-// the Standard set; and which mode has the Keyboard on, and which jack is the
+// the DTX500's 61; and which mode has the Keyboard on, and which jack is the
 // mandolin's.
 static void test_rig_modes() {
   bool (*had_drums)(void) = all_drums_hook;
@@ -5315,7 +5392,8 @@ static void test_rig_modes() {
     CHECK(c->on[ENDPOINT_DRUM] == (mode == RIG_D),
           "%s: the drum should start %s", rig()->label,
           mode == RIG_D ? "on" : "off");
-    CHECK((c->drum_voice == KIT_RIM) == (mode == RIG_D || !feet_hook),
+    CHECK(c->drum_voice == (mode == RIG_D ? KIT_DTX_61 :
+                            feet_hook ? KIT_FEET : KIT_RIM),
           "%s: the drum started on kit %d", rig()->label, c->drum_voice);
     CHECK(rig()->mando_input == (mode == RIG_D ? 2 : 1),
           "%s: the mandolin's on input %d", rig()->label,
@@ -5546,9 +5624,9 @@ static void test_drum_kit_reach() {
   feet_hook = NULL;
   // With no kit, just the Grid Hat, on the Standard set's closed hat, and
   // the pedals silent.
-  select_drum_kit(KIT_RIM);
+  select_drum_kit(KIT_DTX_61);
   press("A");
-  CHECK(c->drum_voice == KIT_NONE, "A on Rim should switch the kit off");
+  CHECK(c->drum_voice == KIT_NONE, "A on 61 should switch the kit off");
   n_tapped = 0;
   hat_for(300);
   CHECK(hat_taps(0, 127) > 0, "with no kit the Grid Hat should still play");
@@ -5560,7 +5638,7 @@ static void test_drum_kit_reach() {
   CHECK(told_kit_gain == 1, "with no kit there's nothing to turn up");
 
   // BREATH HARD turns the kit up on the Mac, blowing; not without it.
-  press("A");
+  select_drum_kit(KIT_RIM);
   handle_cc(CC_BREATH, BREATH_FULL);
   CHECK(told_kit_gain > 1.8, "blowing should turn the kit up (%.2f)",
         told_kit_gain);
@@ -5605,6 +5683,7 @@ int main() {
   test_voice_channels_reach_the_synth();
   test_trance_gate();
   test_every_kick_plays();
+  test_dtx_kits();
   test_tambourines();
   test_brush_swish();
   test_keyboard();

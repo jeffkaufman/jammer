@@ -836,10 +836,13 @@ int fl_sfont_id = -1;
 // or -1 without them.
 int fl_p85_sfont_id = -1;
 int fl_p85_gp2_sfont_id = -1;
+// And the DTX500's kits (DTX_BANK).
+int fl_dtx_sfont_id = -1;
 #define P85_EP2_SOUNDFONT "samples/p85-epiano2/p85-epiano2.sf2"
 #define P85_GP2_SOUNDFONT "samples/p85-gpiano2/p85-gpiano2.sf2"
+#define DTX_SOUNDFONT "samples/dtx500/dtx500.sf2"
 
-// Where to look for a P-85 soundfont (rel, under the source directory): $env,
+// Where to look for a P-85 or DTX500 soundfont (rel, under the source directory): $env,
 // then beside the main soundfont (running from the source directory), then
 // the source directory itself, for Jammer.app -- which never carries them.
 // Fills buf, or returns false.
@@ -866,7 +869,7 @@ bool find_p85_soundfont(const char* main_soundfont, const char* rel,
   return false;
 }
 
-// Load a P-85 soundfont if find_p85_soundfont finds it: its id, or -1.
+// Load a P-85 or DTX500 soundfont if find_p85_soundfont finds it: its id, or -1.
 int load_p85_soundfont(const char* main_soundfont, const char* rel,
                        const char* env) {
   char path[1024];
@@ -1121,6 +1124,9 @@ void create_synth(const char* soundfont_path) {
                                        "JAMMER_P85_SOUNDFONT");
   fl_p85_gp2_sfont_id = load_p85_soundfont(soundfont_path, P85_GP2_SOUNDFONT,
                                            "JAMMER_P85_GP2_SOUNDFONT");
+  // The DTX500's kits likewise, in DTX_BANK.
+  fl_dtx_sfont_id = load_p85_soundfont(soundfont_path, DTX_SOUNDFONT,
+                                       "JAMMER_DTX_SOUNDFONT");
 
   set_synth_gain(synth_gain);
 }
@@ -1239,7 +1245,19 @@ void choose_voice(int channel, int bank, int voice) {
     voice = fallback;
   }
 
-  if (fluid_synth_program_select(fl_synth, channel, fl_sfont_id,
+  // The DTX500's kits from theirs, or the Standard set without it.
+  int kit_sfont = fl_sfont_id;
+  if (bank == DTX_BANK) {
+    if (fl_dtx_sfont_id >= 0) {
+      kit_sfont = fl_dtx_sfont_id;
+    } else {
+      printf("no DTX500 soundfont; falling back to the Standard set\n");
+      bank = PERCUSSION_BANK;
+      voice = 0;
+    }
+  }
+
+  if (fluid_synth_program_select(fl_synth, channel, kit_sfont,
                                  bank, voice) == FLUID_FAILED) {
     // Not every bank/preset combination exists in the soundfont.  Fall back
     // within the same family -- the first percussion set for a drum kit,

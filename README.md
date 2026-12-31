@@ -166,13 +166,17 @@ time.  The rim and ride pedals leave them be.  A hat pedal within 80ms after
 the pattern's own hat or tap is taken for that one, a little late: it takes
 over the rest of the beat, but plays nothing more.
 
-**The drum's kits**: with the drum selected, `A` is Rim, `S` the Feet, `D` the
-Stompy Feet, `F` the Bare Feet, `G` the Hand Drums, and `Z X C V` 808 A, 808 B,
-Room 2 and Room 6, and `H` switches the Grid Hat on and off over whichever of
-them is on.  The lit kit's key again switches the kit off altogether, leaving
-the pedals and the pattern silent and the Grid Hat, if it's on, on its own.
-The Feet are the kit it starts on.  Switch the drum on with `tab` for them.
-Every kit plays the same way: each drum pedal is a sound of its own whenever
+**The drum's kits**: with the drum selected, `S` is the Feet and `D` the Stompy
+Feet, the other nine voice keys are [the DTX500's kits](#the-dtx500s-kits), and
+`H` switches the Grid Hat on and off over whichever of them is on.  The lit
+kit's key again switches the kit off altogether, leaving the pedals and the
+pattern silent and the Grid Hat, if it's on, on its own.  The Feet are the kit
+it starts on, but for where the rig has jammer play all the drums, which starts
+on the DTX500's 61.  Switch the drum on with `tab` for them.  Rim, the Bare
+Feet, the Hand Drums, the 808s and the Rooms, below, are still there but not on
+a key: `handle_keypad` and `keylayout.h` are where to put one back.
+Every kit but the DTX500's plays the same way: each drum pedal is a sound of
+its own whenever
 it's hit, beat or no beat, and while the pedals keep a beat the modifier keys
 set the pattern -- which the breath fills out.  Blowing fills in the steps the
 keys leave out, of the preup, upbeat and predown, from about 15% of the breath
@@ -186,6 +190,29 @@ on 2 (with downbeat), its side stick on 1, its closed hat on 4 and its ride on
 is, at 90, or as hard as they're hit with vel; and blowing all the way plays
 everything a third again as hard, and on the Mac turns the kit up by as much as
 6dB besides, since a kick's velocity is already near the top.
+
+<a name="the-dtx500s-kits"></a>**The DTX500's kits**: the ones I use on the
+DTX500, sampled from it, so its sound doesn't need plugging in, only its MIDI,
+and it can stay on whatever kit it's on:
+
+| Key | Kit | |
+|---|---|---|
+| `A` | 61 | kick, rim, closed hat, open hat |
+| `F` | 62 | 61's kick with a snare, and hats of its own |
+| `G` | 63 | electronic |
+| `Z` | 64 | Latin |
+| `X` | 65 | like 61, with other sounds |
+| `C` | 66 | electronic |
+| `V` | 68 | bassy, with a second kick on pedal 3 |
+| `B` | 69 | 80s |
+| `N` | 70 | 80s |
+
+They play as the DTX500 does: what the pedals hit, as hard as they're hit, and
+nothing else.  The pattern's keys, vel and the breath's do nothing on them, and
+are drawn dead; the Grid Hat still goes over them.  Pedal 4 cuts pedal 3 off,
+as a closing hat does an open one, on all but 68.  They're in a soundfont of
+their own, which isn't in git: see [On a new computer](#on-a-new-computer-the-dtx500s-kits).
+Without it they're all FluidR3's Standard set.
 
 **Grid Hat**, in blue, since it isn't a kit like the others but a layer, over
 whichever kit is on, or over a drum synth the pedals play: the kit's own hat on
@@ -1409,6 +1436,26 @@ Copy the result back to the Drive folder so the two stay in step.  The
 recordings can't be remade without the P-85 itself: never delete the Drive
 copies.  How they were recorded, and what the voices turned out to be made
 of, is in each archive's README (also `samples/p85-*/README.md`).
+
+### On a new computer: the DTX500's kits
+
+As with the P-85, Yamaha allows copies of its sounds for personal use only, so
+`samples/dtx500/` isn't in git or in `Jammer.app`.  All jammer needs is
+`samples/dtx500/dtx500.sf2` (20MB), or `$JAMMER_DTX_SOUNDFONT`; with it the
+startup log has `loaded soundfont .../samples/dtx500/dtx500.sf2`.
+
+It's built from what's beside it: `take*.flac`, the DTX500's output as I played
+each kit's pedals from soft to hard, and `take*.json`, the MIDI it sent.
+
+```
+$ python3 -m venv /tmp/dtx-venv && /tmp/dtx-venv/bin/pip install numpy soundfile
+$ /tmp/dtx-venv/bin/python dtx500-sf2.py --report
+```
+
+The DTX500 has no MIDI in, so the pedals have to be played.  To redo a sound,
+record another take the same way and put it with the rest: hits that ring over
+each other are thrown out, so leave a second or more between them.  How it goes
+from hits to a sound at every velocity is at the top of `dtx500-sf2.py`.
 
 ### Jammer.app, releases and tests
 

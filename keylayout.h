@@ -82,9 +82,6 @@ typedef struct {
 } Key;
 
 #define NOLABEL NULL, LIT_NEVER, 0
-// A voice key that does nothing while the drum is selected.  Distinct from
-// NOLABEL, which means "this key is the same whatever is selected".
-#define BLANK_ON_DRUM "", LIT_NEVER, 0
 #define FILLER NULL, NULL, GROUP_NONE, LIT_NEVER, 0, NOLABEL
 
 static const Key KEYS[] = {
@@ -220,15 +217,15 @@ static const Key KEYS[] = {
   // ---- home row: voices, then note-shape modifiers ------------------------
   {-1, 0, 0, "caps", FILLER, 3, 0, 1.75},
   {kVK_ANSI_A, 'A', 0, "A", NULL, "SynBass\n2", GROUP_VOICE, LIT_VOICE, 39,
-   "Rim", LIT_DRUM_VOICE, KIT_RIM, 3, 1.75, 1},
+   "61\nRim", LIT_DRUM_VOICE, KIT_DTX_61, 3, 1.75, 1},
   {kVK_ANSI_S, 'S', 0, "S", NULL, "SynBass\n1", GROUP_VOICE, LIT_VOICE, 38,
    "Feet", LIT_DRUM_VOICE, KIT_FEET, 3, 2.75, 1},
   {kVK_ANSI_D, 'D', 0, "D", NULL, "Acou\nBass", GROUP_VOICE, LIT_VOICE, 32,
    "Stompy\nFeet", LIT_DRUM_VOICE, KIT_STOMPY_FEET, 3, 3.75, 1},
   {kVK_ANSI_F, 'F', 0, "F", NULL, "Draw\nbar", GROUP_VOICE, LIT_VOICE, 16,
-   "Bare\nFeet", LIT_DRUM_VOICE, KIT_BARE_FEET, 3, 4.75, 1},
+   "62\nSnare", LIT_DRUM_VOICE, KIT_DTX_62, 3, 4.75, 1},
   {kVK_ANSI_G, 'G', 0, "G", NULL, "Fret\nless", GROUP_VOICE, LIT_VOICE, 35,
-   "Hand\nDrums", LIT_DRUM_VOICE, KIT_HAND_DRUMS, 3, 5.75, 1},
+   "63\nElec 1", LIT_DRUM_VOICE, KIT_DTX_63, 3, 5.75, 1},
   {kVK_ANSI_H, 'H', 0, "H", NULL, "Rock\nOrgan", GROUP_VOICE, LIT_VOICE, 18,
    "Grid\nHat", LIT_EP_FLAG, FLAG_GRID_HAT, 3, 6.75, 1},
   {kVK_ANSI_J, 'J', 0, "J", "DB", "DOWN\nBEAT", GROUP_MODIFIER, LIT_EP_FLAG,
@@ -246,19 +243,19 @@ static const Key KEYS[] = {
   // ---- bottom row: more voices, then note modifiers -----------------------
   {-1, 0, 0, "shift", FILLER, 4, 0, 2.25},
   {kVK_ANSI_Z, 'Z', 0, "Z", NULL, "Pan\nFlute", GROUP_VOICE, LIT_VOICE, 75,
-   "808 A", LIT_DRUM_VOICE, KIT_808_A, 4, 2.25, 1},
+   "64\nLatin", LIT_DRUM_VOICE, KIT_DTX_64, 4, 2.25, 1},
   {kVK_ANSI_X, 'X', 0, "X", NULL, "Vox\nLead", GROUP_VOICE, LIT_VOICE, 85,
-   "808 B", LIT_DRUM_VOICE, KIT_808_B, 4, 3.25, 1},
+   "65\nRim 2", LIT_DRUM_VOICE, KIT_DTX_65, 4, 3.25, 1},
   {kVK_ANSI_C, 'C', 0, "C", NULL, "E.\nPiano", GROUP_VOICE, LIT_VOICE, 4,
-   "Room 2", LIT_DRUM_VOICE, KIT_ROOM2, 4, 4.25, 1},
+   "66\nElec 2", LIT_DRUM_VOICE, KIT_DTX_66, 4, 4.25, 1},
   {kVK_ANSI_V, 'V', 0, "V", NULL, "Bari\nSax", GROUP_VOICE, LIT_VOICE, 67,
-   "Room 6", LIT_DRUM_VOICE, KIT_ROOM6, 4, 5.25, 1},
+   "68\nBassy", LIT_DRUM_VOICE, KIT_DTX_68, 4, 5.25, 1},
   {kVK_ANSI_B, 'B', 0, "B", NULL, "Saw\nLead", GROUP_VOICE, LIT_VOICE, 81,
-   BLANK_ON_DRUM, 4, 6.25, 1},
+   "69\n80s 1", LIT_DRUM_VOICE, KIT_DTX_69, 4, 6.25, 1},
   // N and M: the P-85's E.Piano 2 and Grand Piano 2 (common.h).
   {kVK_ANSI_N, 'N', 0, "N", NULL, P85_LABEL, GROUP_VOICE, LIT_VOICE,
    VOICE_P85_EPIANO2,
-   BLANK_ON_DRUM, 4, 7.25, 1},
+   "70\n80s 2", LIT_DRUM_VOICE, KIT_DTX_70, 4, 7.25, 1},
   // BREATH HARD on the drum, next to BREATH FILL: a modifier there.
   {kVK_ANSI_M, 'M', 0, "M", NULL, P85_GP2_LABEL, GROUP_VOICE, LIT_VOICE,
    VOICE_P85_GPIANO2,

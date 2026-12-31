@@ -204,7 +204,19 @@
 // modes' pitches, which sounded more like hand drums than feet.  Played the
 // same way.
 #define KIT_HAND_DRUMS 17
-#define N_KITS     18
+// The DTX500's own kits, by their numbers on it, sampled (DTX_BANK, common.h),
+// so its sound needn't be plugged in.  They play as it does: what the pedals
+// hit, as hard as they're hit, and nothing else (kit_only_pedals).
+#define KIT_DTX_61 18
+#define KIT_DTX_62 19
+#define KIT_DTX_63 20
+#define KIT_DTX_64 21
+#define KIT_DTX_65 22
+#define KIT_DTX_66 23
+#define KIT_DTX_68 24
+#define KIT_DTX_69 25
+#define KIT_DTX_70 26
+#define N_KITS     27
 
 static inline bool kit_is_feet(int kit) {
   return kit == KIT_FEET || kit == KIT_STOMPY_FEET || kit == KIT_BARE_FEET ||
@@ -215,6 +227,17 @@ static inline bool kit_is_feet(int kit) {
 // kit_pedal play, rather than something of its own.
 static inline bool kit_plays_notes(int kit) {
   return !kit_is_feet(kit) && kit != KIT_NONE;
+}
+
+// Whether the kit plays the pedals and only the pedals: no pattern, and the
+// breath doesn't change it.
+static inline bool kit_only_pedals(int kit) {
+  return kit >= KIT_DTX_61 && kit <= KIT_DTX_70;
+}
+
+// The soundfont bank the kit's sounds are in.
+static inline int kit_bank(int kit) {
+  return kit_only_pedals(kit) ? DTX_BANK : PERCUSSION_BANK;
 }
 
 // The percussion sets, bank 128.  Everything used to come out of Standard,
@@ -246,6 +269,12 @@ typedef struct {
   float rim_vel;
   float ride_vel;
 } DrumKit;
+
+// Each of the DTX500's sounds is on the note its pedal plays, and they're
+// levelled in the soundfont, against each other as the DTX500 has them.
+#define DTX_KIT(number) {number, MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM, \
+                         MIDI_DRUM_OUT_CLOSED_HIHAT, 1, 1, 1, \
+                         NO_PITCHED_KICK, 0, 1, 1}
 
 static const DrumKit KITS[N_KITS] = {
   // set            kick                  snare                 hihat
@@ -316,6 +345,15 @@ static const DrumKit KITS[N_KITS] = {
   [KIT_HAND_DRUMS] = {PERC_STANDARD, MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM,
                       MIDI_DRUM_OUT_CLOSED_HIHAT, 1.41, 0.81, 1.0,
                       NO_PITCHED_KICK, 0, 0.81, 0.59},
+  [KIT_DTX_61] = DTX_KIT(61),
+  [KIT_DTX_62] = DTX_KIT(62),
+  [KIT_DTX_63] = DTX_KIT(63),
+  [KIT_DTX_64] = DTX_KIT(64),
+  [KIT_DTX_65] = DTX_KIT(65),
+  [KIT_DTX_66] = DTX_KIT(66),
+  [KIT_DTX_68] = DTX_KIT(68),
+  [KIT_DTX_69] = DTX_KIT(69),
+  [KIT_DTX_70] = DTX_KIT(70),
   // Never played either, but the Grid Hat's: the Standard set's hat.
   [KIT_NONE] = {PERC_STANDARD, MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM,
                 MIDI_DRUM_OUT_CLOSED_HIHAT, 1.41, 0.81, 1.0,
@@ -1100,9 +1138,9 @@ void select_drum_kit(int kit) {
   c->drum_voice = kit;
   const DrumKit* k = &KITS[kit];
 
-  choose_voice(CHANNEL_DRUM, PERCUSSION_BANK, k->program);
+  choose_voice(CHANNEL_DRUM, kit_bank(kit), k->program);
   // The Grid Hat plays the kit's own hat, to blend with it.
-  choose_voice(CHANNEL_HAT, PERCUSSION_BANK, k->program);
+  choose_voice(CHANNEL_HAT, kit_bank(kit), k->program);
   update_breath_fx();  // how much harder blowing has it play (kit_gain)
 
   end_pitched_kick();
@@ -1346,8 +1384,8 @@ void clear_endpoint() {
 static bool (*keyboard_starts_on_hook)(void) = NULL;
 
 // Whether jammer has to play all the drums, because the pedals' own kit isn't
-// plugged in (rigmode.h).  Then the drum starts on, and on fluidsynth's
-// Standard set rather than the Feet, which only go with that kit.
+// plugged in (rigmode.h).  Then the drum starts on, and on the DTX500's kit 61,
+// sampled, rather than the Feet, which only go with that kit.
 static bool (*all_drums_hook)(void) = NULL;
 
 // What's on after a reset, or when the rig's mode changes.  It leaves the
@@ -1360,7 +1398,7 @@ static void start_rig_endpoints(bool drums) {
   bool all = all_drums_hook && all_drums_hook();
   if (!all) endpoint_notes_off(ENDPOINT_DRUM);
   c->on[ENDPOINT_DRUM] = all;
-  select_drum_kit(all || !feet_hook ? KIT_RIM : KIT_FEET);
+  select_drum_kit(all ? KIT_DTX_61 : feet_hook ? KIT_FEET : KIT_RIM);
 }
 
 void clear_configuration() {
@@ -1500,7 +1538,9 @@ static double mac_gain(int endpoint) {
 #define KIT_BREATH_GAIN 1.0
 static double drum_breath(void);
 static double kit_gain(void) {
-  if (!kit_plays_notes(c->drum_voice)) return 1;
+  if (!kit_plays_notes(c->drum_voice) || kit_only_pedals(c->drum_voice)) {
+    return 1;
+  }
   return 1 + KIT_BREATH_GAIN * drum_breath();
 }
 
@@ -1787,6 +1827,7 @@ static double kit_boost(void) {
 // The kit's kick, at the drum's velocity.
 void play_kit_kick(uint64_t current_time) {
   if (!kit_plays_notes(c->drum_voice)) return;  // the Feet thump their own
+  if (kit_only_pedals(c->drum_voice)) return;  // kit_pedal's
   int vel = (c->vel[ENDPOINT_DRUM] ? last_fb_vel : 90) * kit_boost();
   const DrumKit* kit = &KITS[c->drum_voice];
   kit_kick_ns = current_time;
@@ -1812,6 +1853,7 @@ void arpeggiate_drum(int subbeat, uint64_t current_time) {
   if (!c->on[ENDPOINT_DRUM]) return;
   // The Feet play on their own grid, feet_tick, not the kit's.
   if (!kit_plays_notes(c->drum_voice)) return;
+  if (kit_only_pedals(c->drum_voice)) return;
 
   double vel = (c->vel[ENDPOINT_DRUM] ? last_fb_vel : 90) * kit_boost();
 
@@ -1873,6 +1915,43 @@ void arpeggiate_drum(int subbeat, uint64_t current_time) {
   }
 }
 
+// A hard hit on the DTX500's pedal 3 can set pedal 4 off too, barely, in the
+// same moment.  On its kits pedal 4 cuts pedal 3 off, so that would leave
+// nothing of the hit: a pedal 4 this soon after a pedal 3, and this much softer,
+// isn't one.
+#define CROSSTALK_MS 25
+#define CROSSTALK_VEL 0.2
+static uint64_t dtx_ride_ns;
+static int dtx_ride_vel;
+
+// A drum pedal on one of the DTX500's kits: that pedal's sound, as hard as it's
+// hit.
+static void dtx_pedal(int note_in, int velocity) {
+  const DrumKit* kit = &KITS[c->drum_voice];
+  if (velocity <= 0) return;
+  uint64_t t = now();
+  switch (note_in) {
+  case MIDI_DRUM_IN_KICK:
+    send_midi(MIDI_ON, kit->kick, velocity, CHANNEL_KICK);
+    break;
+  case MIDI_DRUM_IN_SNARE:
+    psend_midi(MIDI_ON, MIDI_DRUM_OUT_RIM, velocity, ENDPOINT_DRUM);
+    break;
+  case MIDI_DRUM_IN_CRASH:
+    dtx_ride_ns = t;
+    dtx_ride_vel = velocity;
+    psend_midi(MIDI_ON, MIDI_DRUM_OUT_RIDE, velocity, ENDPOINT_DRUM);
+    break;
+  case MIDI_DRUM_IN_HIHAT:
+    if (t - dtx_ride_ns < CROSSTALK_MS * 1000000ULL &&
+        velocity < CROSSTALK_VEL * dtx_ride_vel) {
+      break;
+    }
+    psend_midi(MIDI_ON, kit->hihat, velocity, ENDPOINT_DRUM);
+    break;
+  }
+}
+
 // A drum pedal on one of fluidsynth's kits: its own sound, whenever it's
 // hit, beat or no beat, and whether or not the pedals are choosing notes --
 // the snare (pedal 1) the set's rim, the hihat (4) its closed hat, and the
@@ -1881,6 +1960,10 @@ void arpeggiate_drum(int subbeat, uint64_t current_time) {
 // with VEL on, as the kick is, and harder the harder it's blown.
 void kit_pedal(int note_in, int velocity) {
   if (!c->on[ENDPOINT_DRUM] || !kit_plays_notes(c->drum_voice)) return;
+  if (kit_only_pedals(c->drum_voice)) {
+    dtx_pedal(note_in, velocity);
+    return;
+  }
   const DrumKit* kit = &KITS[c->drum_voice];
   int note;
   float scale;
@@ -2616,25 +2699,22 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
 
   if (c->selected_endpoint == ENDPOINT_DRUM) {
     switch (note_in) {
-    case 'A': pick_drum_kit(KIT_RIM); return;
+    case 'A': pick_drum_kit(KIT_DTX_61); return;
     case 'S': if (feet_hook) pick_drum_kit(KIT_FEET); return;
     case 'D': if (feet_hook) pick_drum_kit(KIT_STOMPY_FEET); return;
-    case 'F': if (feet_hook) pick_drum_kit(KIT_BARE_FEET); return;
-    case 'G': if (feet_hook) pick_drum_kit(KIT_HAND_DRUMS); return;
+    case 'F': pick_drum_kit(KIT_DTX_62); return;
+    case 'G': pick_drum_kit(KIT_DTX_63); return;
     case 'H': c->drum_grid_hat = !c->drum_grid_hat; return;
     case 'M':
       c->drum_breath_hard = !c->drum_breath_hard;
       update_breath_fx();  // kit_gain
       return;
-    case 'Z': pick_drum_kit(KIT_808_A); return;
-    case 'X': pick_drum_kit(KIT_808_B); return;
-    case 'C': pick_drum_kit(KIT_ROOM2); return;
-    case 'V': pick_drum_kit(KIT_ROOM6); return;
-    // The rest of the voice keys do nothing with the drum selected.  They
-    // must still return, or they'd fall through and pick a melodic voice
-    // for a channel that's playing a percussion set.
-    case 'B': case 'N':
-      return;
+    case 'Z': pick_drum_kit(KIT_DTX_64); return;
+    case 'X': pick_drum_kit(KIT_DTX_65); return;
+    case 'C': pick_drum_kit(KIT_DTX_66); return;
+    case 'V': pick_drum_kit(KIT_DTX_68); return;
+    case 'B': pick_drum_kit(KIT_DTX_69); return;
+    case 'N': pick_drum_kit(KIT_DTX_70); return;
     }
   }
 

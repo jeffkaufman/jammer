@@ -35,6 +35,11 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
 #define P85_FALLBACK_PROGRAM 4
 #define P85_GP2_FALLBACK_PROGRAM 0
 
+// My Yamaha DTX500's kits, captured from it: samples/dtx500/dtx500.sf2 (built
+// by dtx500-sf2.py; as private as the P-85's), each kit's program its number on
+// the DTX500.  Without it, FluidR3's Standard set.
+#define DTX_BANK 101
+
 // A kit can take its kick from a melodic program played low instead of from a
 // percussion sample.  That can't share the drum channel, which is busy being
 // a percussion set, so it gets one of the channels above the endpoints.  It

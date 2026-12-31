@@ -275,7 +275,7 @@ static bool drone_key_is_dead(const Key* key) {
 // endpoint only reads some of them:
 //
 //   foot basses, arp   all of them (arpeggiate_endpoint)
-//   drum               all but CHORD and OCT, since psend_midi doesn't pass
+//   drum               on the DTX500's kits, none; else all but CHORD and OCT, since psend_midi doesn't pass
 //                      drum notes through endpoint_note (arpeggiate_drum)
 //   jawharp, drones    no rhythm and no VEL: update_bass holds the note.
 //                      The drones' II and Q are the trance gate, though
@@ -291,7 +291,13 @@ static bool drone_key_is_dead(const Key* key) {
 
 static bool endpoint_uses_flag(int ep, int flag) {
   if (is_footbass(ep) || ep == ENDPOINT_ARP) return true;
-  if (ep == ENDPOINT_DRUM) return true;  // CHORD is BREATH FILL there
+  if (ep == ENDPOINT_DRUM) {
+    // The DTX500's kits are the pedals and nothing else: no pattern, no
+    // breath, and always as hard as they're hit.
+    return !kit_only_pedals(c->drum_voice) || flag == FLAG_TALKBOX ||
+      flag == FLAG_DUCKED || flag == FLAG_AIR_LOCKED ||
+      flag == FLAG_FOLLOWS_AIR || flag == FLAG_GRID_HAT;
+  }
   switch (flag) {
   case FLAG_CHORD:
     return plays_chords(ep);
@@ -310,11 +316,14 @@ static bool endpoint_uses_flag(int ep, int flag) {
 // True if this modifier does nothing for the selected endpoint.  The whistle
 // has its own rules (whistle_key_is_dead).  Caller must hold the lock.
 static bool endpoint_key_is_dead(const Key* key) {
-  if (instrument_selected() || !key->label ||
-      key->group != GROUP_MODIFIER) {
-    return false;
-  }
+  if (instrument_selected() || !key->label) return false;
   int sel = c->selected_endpoint;
+  // BREATH HARD, on one of the voice keys
+  if (sel == ENDPOINT_DRUM && key->drum_label &&
+      key->drum_lit == LIT_EP_FLAG && key->group == GROUP_VOICE) {
+    return !endpoint_uses_flag(sel, key->drum_arg);
+  }
+  if (key->group != GROUP_MODIFIER) return false;
   if (breath_voice_on_key(key) >= 0) return false;  // J and K: tambourines
   if (key->lit == LIT_OCTAVE) return sel == ENDPOINT_DRUM;
   if (key->lit == LIT_EP_FLAG) return !endpoint_uses_flag(sel, key->arg);
@@ -443,6 +452,25 @@ SPOKEN_ALIASES[] = {
   // "p 85", which starts like both P-85 labels.
   {P85_LABEL, "rhodes"},
   {P85_GP2_LABEL, "grand piano 2"},
+  // The DTX500's kits, by number, either way the recognizer writes one.
+  {"61\nRim", "kit 61"},
+  {"61\nRim", "kit sixty one"},
+  {"62\nSnare", "kit 62"},
+  {"62\nSnare", "kit sixty two"},
+  {"63\nElec 1", "kit 63"},
+  {"63\nElec 1", "kit sixty three"},
+  {"64\nLatin", "kit 64"},
+  {"64\nLatin", "kit sixty four"},
+  {"65\nRim 2", "kit 65"},
+  {"65\nRim 2", "kit sixty five"},
+  {"66\nElec 2", "kit 66"},
+  {"66\nElec 2", "kit sixty six"},
+  {"68\nBassy", "kit 68"},
+  {"68\nBassy", "kit sixty eight"},
+  {"69\n80s 1", "kit 69"},
+  {"69\n80s 1", "kit sixty nine"},
+  {"70\n80s 2", "kit 70"},
+  {"70\n80s 2", "kit seventy"},
 };
 
 // A label as words to say: lower case, with the line breaks as spaces.
