@@ -661,9 +661,9 @@ static CGFloat text_width(NSString* s, NSFont* font) {
   NSBezierPath* path = [NSBezierPath bezierPathWithRoundedRect:r
                                                        xRadius:6 yRadius:6];
 
-  // Kick Duck and Sweep Bass are whole-rig, and act like it, but
-  // they shape the sound the way Pulse does, so they're coloured with it.
-  bool shapes = key->note == KICK_DUCK || key->note == BASS_SWEEP;
+  // Sweep Bass is whole-rig, and acts like it, but it shapes the sound
+  // the way Pulse does, so it's coloured with it.
+  bool shapes = key->note == BASS_SWEEP;
   NSColor* color = group_color(shapes ? GROUP_MODIFIER : key->group);
   // The Breath Gate's layers are blue: unlike the orange voice keys around
   // them, which pick one, any of these can be on at once, and over the pad.
@@ -3303,7 +3303,6 @@ static void install_audio_hooks(void) {
   audio_mix_hook = whistle_mix;
   audio_after_alt_hook = talkbox_after_alt;
   talkbox_hook = talkbox_set;
-  kick_hook = kick_duck_hit;
   feet_hook = feet_hit;
   keyboard_starts_on_hook = keys_own_output;
   breath_hook = breath_set;

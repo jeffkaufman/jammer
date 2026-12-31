@@ -14,8 +14,8 @@
 //                     1.2kHz: the bass drains out as you blow and comes back
 //                     as you stop
 //
-// After Kick Duck and before the whistle is summed in, which isn't
-// fluidsynth's.  The breath is smoothed over SWEEP_SMOOTH_MS so the
+// After the synth's channels are mixed and before the whistle is summed
+// in, which isn't fluidsynth's.  The breath is smoothed over SWEEP_SMOOTH_MS so the
 // controller's steps aren't heard.  Switching it on or off crossfades
 // between the filtered sound and the dry one over SWEEP_FADE_MS rather than
 // cutting between them: even at rest the filter shifts the phase of the low

@@ -55,8 +55,8 @@ void select_endpoint_voice(int endpoint, int layer, int voice, int bank,
 // when the Keyboard took 15 to be an endpoint.
 #define CHANNEL_PITCHED_KICK 32
 
-// The kick from a percussion set, on a channel of its own so that Kick Duck
-// (macapi.h) can leave it out of what it ducks.  Mirrors the drum channel's
+// The kick from a percussion set, on a channel of its own: so that Kick Duck
+// (macapi.h) could leave it out of what it ducked, while there was one.  Mirrors the drum channel's
 // program and controllers, so it sounds the same.  Past the sixteen channels
 // the endpoints use, so the synth has thirty-two
 // (start_synth).
@@ -192,7 +192,7 @@ static inline int voice_channel_base(int endpoint) {
 // more on a layer of channels above, SYNTH_CHANNELS further up: fluidsynth
 // takes a channel's audio group modulo how many there are, so a layer's
 // channel is mixed into the same pair as the one it's over, and whatever's
-// done to that -- its stem, the talkbox, Kick Duck, the trance gate -- is done
+// done to that -- its stem, the talkbox, the trance gate -- is done
 // to both.  They follow its controllers too, but for the volume, which is the
 // voice's (macapi.h's send_midi).
 #define MAX_VOICES 4

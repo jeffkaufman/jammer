@@ -50,7 +50,6 @@ static bool global_flag(int flag) {
   case GLOBAL_SPEECH_COMMANDS:    return speech_commands_on;
   case GLOBAL_ALL_DRUMS_DOWNBEAT: return allow_all_drums_downbeat;
   case GLOBAL_FADED:              return fade_target == 0;
-  case GLOBAL_KICK_DUCK:          return kick_duck;
   case GLOBAL_BASS_SWEEP:   return breath_fx & BREATH_FX_SWEEP_BASS;
   case GLOBAL_VOICE_LEAD:   return voice_lead_on;
   }

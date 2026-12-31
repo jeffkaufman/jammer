@@ -432,56 +432,9 @@ static void test_globals() {
   press("/");
   CHECK(fade_target == MAX_FADE && !lit("/"), "/ didn't fade back in");
 
-  press("5");
-  CHECK(kick_duck && lit("5"), "5 didn't toggle kick duck");
-
   press("esc");
-  CHECK(!jig_time && !drum_chooses_notes && !kick_duck,
+  CHECK(!jig_time && !drum_chooses_notes,
         "escape didn't reset");
-}
-
-// Kick Duck is set off by the rig's kick sounding, and by the kick pedal
-// whether or not the drum is on: only while it's on, and once per hit.
-static int kicks_ducked;
-static void count_kick_duck(uint64_t beat_ns) {
-  CHECK(beat_ns > 0, "a duck needs a beat to come back up over");
-  kicks_ducked++;
-}
-
-static void test_kick_duck() {
-  full_reset();
-  select_drum_kit(KIT_RIM);  // a kit with a pattern
-  kick_hook = count_kick_duck;
-  c->on[ENDPOINT_DRUM] = true;
-  c->downbeat[ENDPOINT_DRUM] = true;  // the kick; the drum clears to hats
-  arpeggiate_drum(0, now());
-  CHECK(kicks_ducked == 0, "a kick ducked with Kick Duck off");
-  press("5");
-  arpeggiate_drum(0, now());
-  CHECK(kicks_ducked == 1, "a kick didn't duck with Kick Duck on");
-  arpeggiate_drum(72 / 2, now());
-  CHECK(kicks_ducked == 1, "the upbeat has no kick, so shouldn't duck");
-  c->downbeat[ENDPOINT_DRUM] = false;
-  arpeggiate_drum(0, now());
-  CHECK(kicks_ducked == 1, "no kick on the downbeat, so no duck");
-
-  // The pedals playing a drum synth of their own, with the drum here off.
-  last_kick_duck_ns = 0;
-  c->on[ENDPOINT_DRUM] = false;
-  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
-  CHECK(kicks_ducked == 2, "the kick pedal didn't duck with the drum off");
-  handle_feet(MIDI_ON, MIDI_DRUM_IN_SNARE, 100);
-  CHECK(kicks_ducked == 2, "the snare pedal shouldn't duck");
-
-  // The pedal and the drum's kick on the same hit are one duck.
-  last_kick_duck_ns = 0;
-  c->on[ENDPOINT_DRUM] = true;
-  c->downbeat[ENDPOINT_DRUM] = true;
-  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
-  arpeggiate_drum(0, now());
-  CHECK(kicks_ducked == 3, "one hit ducked %d times", kicks_ducked - 2);
-  kick_hook = NULL;
-  full_reset();
 }
 
 // The breath sweep, and the Breath Gate's percussion, are told what's on
@@ -673,8 +626,8 @@ static void test_percussion_bank_reaches_the_synth() {
         "going back to a Standard kit left the drum channel on %d-%d",
         bank, program);
 
-  // The kick has a channel of its own, for Kick Duck, which has to follow
-  // the drum channel's kit.
+  // The kick has a channel of its own, which has to follow the drum
+  // channel's kit.
   CHECK(CHANNEL_KICK != CHANNEL_DRUM && CHANNEL_KICK >= N_ENDPOINTS &&
         CHANNEL_KICK != CHANNEL_PITCHED_KICK,
         "the kick's channel should be a spare one of its own");
@@ -5815,17 +5768,17 @@ static void test_extra_kits() {
 // What an extra voice sounds like, through the real synth and mix: on the
 // same stem as the first, as loud as it is alone, and off it with TB.
 static double keys_power(int bus, bool* elsewhere) {
-  static float store[N_BUSES][KICK_DUCK_FRAMES];
+  static float store[N_BUSES][SYNTH_CHUNK_FRAMES];
   float* buses[N_BUSES];
   double sum = 0;
   *elsewhere = false;
   for (int block = 0; block < 20; block++) {
     for (int b = 0; b < N_BUSES; b++) buses[b] = store[b];
     memset(store, 0, sizeof(store));
-    render_kick_ducked(fl_synth, KICK_DUCK_FRAMES, 0, NULL, buses,
-                       synth_sample_rate);
+    render_synth_channels(fl_synth, SYNTH_CHUNK_FRAMES, 0, NULL, buses,
+                          synth_sample_rate);
     for (int b = 0; b < N_BUSES; b++) {
-      for (int i = 0; i < KICK_DUCK_FRAMES; i++) {
+      for (int i = 0; i < SYNTH_CHUNK_FRAMES; i++) {
         if (b == bus) sum += store[b][i] * store[b][i];
         else if (fabsf(store[b][i]) > 1e-6) *elsewhere = true;
       }
@@ -6005,7 +5958,6 @@ int main() {
   test_musical_mode();
   test_drum_picks_notes_defaults();
   test_globals();
-  test_kick_duck();
   test_breath_fx();
   test_whistle_breath_tick();
   test_breath_mic();

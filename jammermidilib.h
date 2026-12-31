@@ -86,10 +86,10 @@
 // values past TAB are the lowercase letters, which are taken.
 #define SPEECH_COMMANDS (126)
 #define SPEECH_PICKS (127)
-// And 5, Kick Duck, Sweep Bass on 4, DIG IN on 6, the Keyboard on 7 and the
-// Breath Gate on `, toggled and selected, in the gaps: 97 is where F0 would
-// be, and there's no F0, and the punctuation isn't otherwise used.
-#define KICK_DUCK (125)
+// And Sweep Bass on 4, DIG IN on 6, the Keyboard on 7 and the Breath Gate
+// on `, toggled and selected, in the gaps: 97 is where F0 would be, and
+// there's no F0, and the punctuation isn't otherwise used.  (125 was Kick
+// Duck's, on 5.)
 #define BASS_SWEEP (123)
 #define DIG_IN (124)
 #define KEY_KEYBOARD (97)
@@ -768,10 +768,6 @@ static int dcn_velocity(int vel) {
   return v > MIDI_MAX ? MIDI_MAX : v;
 }
 bool jig_time;
-// Each kick, pedal or sounded, ducks what fluidsynth is playing, but for the
-// kick, the foot basses and the arp (the Mac's 5).  The
-// ducking itself is the Mac's audio's, through kick_hook.
-bool kick_duck;
 // Whether the breath sweep is on, BREATH_FX_SWEEP_BASS (common.h): the harder
 // you blow, the more 4 takes the bass out of everything fluidsynth plays; not
 // blowing, it leaves it as it was.  update_breath_fx adds the Breath Gate's
@@ -1538,7 +1534,6 @@ void clear_status() {
   next_duck_peak_ns = 0;
 
   jig_time = false;
-  kick_duck = false;
   breath_fx = 0;
   update_breath_fx();
   allow_all_drums_downbeat = false;
@@ -1841,22 +1836,6 @@ void arpeggiate_endpoint(int endpoint, int subbeat, uint64_t current_time, bool 
   }
 }
 
-// Called on each kick while Kick Duck is on, with the length of the beat,
-// and the lock held.
-static void (*kick_hook)(uint64_t beat_ns) = NULL;
-uint64_t last_kick_duck_ns;
-
-// A kick, for Kick Duck: the kick pedal, whether or not the rig's own kick is
-// sounding -- the pedals may be playing a drum synth of their own -- and the
-// rig's kick, which can sound on another pedal's beat.  Most hits are both,
-// so the second within a few milliseconds of the first is the same one.
-void kick_duck_kick(uint64_t current_time) {
-  if (!kick_duck || !kick_hook) return;
-  if (current_time - last_kick_duck_ns < 50 * 1000000LL) return;
-  last_kick_duck_ns = current_time;
-  kick_hook(current_beat_ns ? current_beat_ns : 60 * NS_PER_SEC / 116);
-}
-
 // When the kit's kick last sounded, so a kick pedal hit that didn't start a
 // beat can tell it still needs one.
 uint64_t kit_kick_ns;
@@ -1928,7 +1907,6 @@ void play_kit_kick(uint64_t current_time) {
   int vel = (c->vel[ENDPOINT_DRUM] ? last_fb_vel : 90) * kit_boost();
   const DrumKit* kit = &KITS[c->drum_voice];
   kit_kick_ns = current_time;
-  kick_duck_kick(current_time);
   if (kit->kick_program == NO_PITCHED_KICK) {
     send_midi(MIDI_ON,
               kit->kick,
@@ -3171,9 +3149,6 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
   case '0':
     jig_time = !jig_time;
     return;
-  case KICK_DUCK:
-    kick_duck = !kick_duck;
-    return;
   case BASS_SWEEP:
     toggle_breath_fx(BREATH_FX_SWEEP_BASS);
     return;
@@ -3278,7 +3253,6 @@ void handle_feet(unsigned int mode, unsigned int note_in, unsigned int val) {
   if (!late_hat) feet_pedal(note_in, val, now());
   kit_pedal(note_in, val, late_hat);
   count_drum_hit(note_in);
-  if (note_in == MIDI_DRUM_IN_KICK) kick_duck_kick(now());
   if (drum_chooses_notes ||
       (drum_chooses_some_notes &&
        note_in != MIDI_DRUM_IN_KICK)) {

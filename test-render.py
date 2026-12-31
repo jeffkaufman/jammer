@@ -122,13 +122,12 @@ def write_midi(path):
 
     keys = []
     # The drum's Feet, the foot bass, both drones, the piano on Overlay and
-    # the whistle bass on from the start; Kick Duck from 6s and Sweep Bass
-    # from 8s.  The Feet with S, rather than the DTX500's kit the drum starts
+    # the whistle bass on from the start, and Sweep Bass from 8s.  The Feet with S, rather than the DTX500's kit the drum starts
     # on, already on and selected, which isn't in git.
     keys += strike(0.15, "S")
     for i, key in enumerate(("W", "I", "O", "U", "1")):
         keys += strike(0.25 + 0.05 * i, key)
-    keys += strike(6.0, "5") + strike(8.0, "4")
+    keys += strike(8.0, "4")
 
     feet = []
     for k in range(20):        # a kick every beat at 120, a hat on some

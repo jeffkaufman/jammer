@@ -45,7 +45,7 @@ enum {
 enum {
   GLOBAL_JIG, GLOBAL_DRUM_CHOOSES, GLOBAL_DRUM_CHOOSES_SOME,
   GLOBAL_ALL_DRUMS_DOWNBEAT, GLOBAL_FADED, GLOBAL_SPEECH_PICKS,
-  GLOBAL_SPEECH_COMMANDS, GLOBAL_KICK_DUCK, GLOBAL_BASS_SWEEP,
+  GLOBAL_SPEECH_COMMANDS, GLOBAL_BASS_SWEEP,
   GLOBAL_VOICE_LEAD,
 };
 
@@ -142,16 +142,13 @@ static const Key KEYS[] = {
    "Skip\nBass", GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_FOOTBASS_3, NOLABEL, 1, 3, 1},
   // The breath sweep, which shapes the whole mix as you blow and leaves it be
-  // when you don't.  Whole-rig, like Kick Duck beside it.  "Sweep" first:
+  // when you don't.  Whole-rig.  "Sweep" first:
   // "bass sweep" would start with the whistle's Bass voice, and a spoken name
   // can't start with another.
   {kVK_ANSI_4, BASS_SWEEP, 0, "4", "SB", "SWEEP\nBASS", GROUP_GLOBAL,
    LIT_GLOBAL_FLAG, GLOBAL_BASS_SWEEP, NOLABEL, 1, 4, 1},
-  // Each kick ducks the pads, drones and the rest, for the pump of a
-  // sidechained mix; the kick, foot basses and arp stay as they are.
-  // Whole-rig, like JIG next to it, rather than an endpoint.
-  {kVK_ANSI_5, KICK_DUCK, 0, "5", "KD", "KICK\nDUCK", GROUP_GLOBAL,
-   LIT_GLOBAL_FLAG, GLOBAL_KICK_DUCK, NOLABEL, 1, 5, 1},
+  // Kick Duck's, once.
+  {-1, 0, 0, "5", FILLER, 1, 5, 1},
   // The selected endpoint only when you play hard (dig_in_level).  Not "fade
   // in", which misheard as "fade out" would take the whole rig away.
   {kVK_ANSI_6, DIG_IN, 0, "6", "DI", "DIG\nIN", GROUP_MODIFIER,
