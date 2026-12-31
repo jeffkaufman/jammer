@@ -7,7 +7,7 @@
 // sample.  A bandpass normalized to 0dB at its peak, or the same filter's
 // lowpass, 0dB below its corner.  Mono; one per channel.
 //
-// sweeps.h has its own, with the highpass and peak it needs, and builds.h's
+// sweeps.h has its own, with the highpass it needs, and builds.h's
 // riser and wobble mix the outputs their own way.
 
 #include <math.h>

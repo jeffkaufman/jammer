@@ -36,7 +36,7 @@ typedef enum {
 enum {
   FLAG_DOWNBEAT, FLAG_UPBEAT, FLAG_UPBEAT_HIGH, FLAG_DOUBLED,
   FLAG_SHORTISH, FLAG_SHORTER, FLAG_PRE_UNIQUE, FLAG_CHORD, FLAG_VEL,
-  FLAG_TALKBOX, FLAG_DUCKED, FLAG_AIR_LOCKED, FLAG_FOLLOWS_AIR,
+  FLAG_TALKBOX, FLAG_DUCKED, FLAG_AIR_LOCKED, FLAG_FOLLOWS_AIR, FLAG_DIG_IN,
   // The drum's alone, on voice keys it has no kit on.
   FLAG_BREATH_HARD, FLAG_GRID_HAT,
 };
@@ -46,7 +46,7 @@ enum {
   GLOBAL_JIG, GLOBAL_DRUM_CHOOSES, GLOBAL_DRUM_CHOOSES_SOME,
   GLOBAL_ALL_DRUMS_DOWNBEAT, GLOBAL_FADED, GLOBAL_SPEECH_PICKS,
   GLOBAL_SPEECH_COMMANDS, GLOBAL_KICK_DUCK, GLOBAL_BASS_SWEEP,
-  GLOBAL_TREBLE_SWEEP, GLOBAL_VOICE_LEAD,
+  GLOBAL_VOICE_LEAD,
 };
 
 // Colour families, so related keys read as a group.
@@ -141,10 +141,10 @@ static const Key KEYS[] = {
   {kVK_ANSI_3, KEY_FOOTBASS_3, KEY_SELECT_FOOTBASS_3, "3", "FB3",
    "Skip\nBass", GROUP_TOGGLE, LIT_EP_ON,
    ENDPOINT_FOOTBASS_3, NOLABEL, 1, 3, 1},
-  // The breath sweeps, which shape the whole mix as you blow and leave it be
-  // when you don't.  Whole-rig, like Kick Duck between them.  "Sweep" first:
-  // "bass sweep" would start with the whistle's Bass voice, and "low sweep"
-  // with the Low endpoint, and a spoken name can't start with another.
+  // The breath sweep, which shapes the whole mix as you blow and leaves it be
+  // when you don't.  Whole-rig, like Kick Duck beside it.  "Sweep" first:
+  // "bass sweep" would start with the whistle's Bass voice, and a spoken name
+  // can't start with another.
   {kVK_ANSI_4, BASS_SWEEP, 0, "4", "SB", "SWEEP\nBASS", GROUP_GLOBAL,
    LIT_GLOBAL_FLAG, GLOBAL_BASS_SWEEP, NOLABEL, 1, 4, 1},
   // Each kick ducks the pads, drones and the rest, for the pump of a
@@ -152,8 +152,10 @@ static const Key KEYS[] = {
   // Whole-rig, like JIG next to it, rather than an endpoint.
   {kVK_ANSI_5, KICK_DUCK, 0, "5", "KD", "KICK\nDUCK", GROUP_GLOBAL,
    LIT_GLOBAL_FLAG, GLOBAL_KICK_DUCK, NOLABEL, 1, 5, 1},
-  {kVK_ANSI_6, TREBLE_SWEEP, 0, "6", "ST", "SWEEP\nTREBLE", GROUP_GLOBAL,
-   LIT_GLOBAL_FLAG, GLOBAL_TREBLE_SWEEP, NOLABEL, 1, 6, 1},
+  // The selected endpoint only when you play hard (dig_in_level).  Not "fade
+  // in", which misheard as "fade out" would take the whole rig away.
+  {kVK_ANSI_6, DIG_IN, 0, "6", "DI", "DIG\nIN", GROUP_MODIFIER,
+   LIT_EP_FLAG, FLAG_DIG_IN, NOLABEL, 1, 6, 1},
   // The piano's own sound, played by jammer rather than the keyboard.
   {kVK_ANSI_7, KEY_KEYBOARD, KEY_SELECT_KEYBOARD, "7", "K", "Key\nboard",
    GROUP_TOGGLE, LIT_EP_ON, ENDPOINT_KEYBOARD, NOLABEL, 1, 7, 1},

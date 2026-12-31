@@ -31,6 +31,7 @@ static bool ep_flag(int ep, int flag) {
   case FLAG_DUCKED:      return c->ducked[ep];
   case FLAG_AIR_LOCKED:  return c->air_lockeds[ep];
   case FLAG_FOLLOWS_AIR: return c->follows_air[ep];
+  case FLAG_DIG_IN:      return c->dig_in[ep];
   case FLAG_BREATH_HARD: return ep == ENDPOINT_DRUM && c->drum_breath_hard;
   case FLAG_GRID_HAT:    return ep == ENDPOINT_DRUM && c->drum_grid_hat;
   }
@@ -51,7 +52,6 @@ static bool global_flag(int flag) {
   case GLOBAL_FADED:              return fade_target == 0;
   case GLOBAL_KICK_DUCK:          return kick_duck;
   case GLOBAL_BASS_SWEEP:   return breath_fx & BREATH_FX_SWEEP_BASS;
-  case GLOBAL_TREBLE_SWEEP: return breath_fx & BREATH_FX_SWEEP_TREBLE;
   case GLOBAL_VOICE_LEAD:   return voice_lead_on;
   }
   return false;
@@ -277,7 +277,8 @@ static bool drone_key_is_dead(const Key* key) {
 //   foot basses, arp   all of them (arpeggiate_endpoint)
 //   drum               on the DTX500's kits, none; else all but CHORD and OCT, since psend_midi doesn't pass
 //                      drum notes through endpoint_note (arpeggiate_drum)
-//   jawharp, drones    no rhythm and no VEL: update_bass holds the note.
+//   jawharp, drones    no rhythm, VEL or DIG IN: update_bass holds the
+//                      note.
 //                      The drones' II and Q are the trance gate, though
 //                      (publish_music), and S and SS still mean the third
 //                      and re-striking
@@ -292,6 +293,7 @@ static bool drone_key_is_dead(const Key* key) {
 static bool endpoint_uses_flag(int ep, int flag) {
   if (is_footbass(ep) || ep == ENDPOINT_ARP) return true;
   if (ep == ENDPOINT_DRUM) {
+    if (flag == FLAG_DIG_IN) return false;
     // The DTX500's kits are the pedals and nothing else: no pattern, no
     // breath, and always as hard as they're hit.
     return !drum_only_pedals() || flag == FLAG_TALKBOX ||
@@ -309,6 +311,8 @@ static bool endpoint_uses_flag(int ep, int flag) {
     return holds_bass_note(ep);
   case FLAG_VEL:
     return !holds_bass_note(ep) && ep != ENDPOINT_FLEX;
+  case FLAG_DIG_IN:
+    return !holds_bass_note(ep);  // nothing strikes those
   }
   return true;  // the ones every channel has: TB, P, AL, AF
 }

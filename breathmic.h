@@ -3,7 +3,7 @@
 
 // The microphone as a breath controller: the whistle's breath voices, which
 // make no sound of their own and instead drive everything the breath
-// controller drives -- Flex, the jawharp, the sweeps, the Breath Gate.
+// controller drives -- Flex, the jawharp, Sweep Bass, the Breath Gate.
 //
 //   Whistle Breath  how loud you're whistling, counted only while the
 //                   whistle's pitch detector says it's a whistle: a note in

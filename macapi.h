@@ -198,7 +198,7 @@ static _Atomic int audio_block_frames = 0;
 //
 // The breath controller and which BREATH_FX_* are on (common.h), from
 // jammermidilib.h's breath_hook, under jammer's lock.  Read on the audio
-// thread by the sweeps and the breath instruments below.
+// thread by the sweep and the breath instruments below.
 // ---------------------------------------------------------------------------
 
 static _Atomic int audio_breath;
@@ -628,7 +628,7 @@ static int render_kick_ducked(fluid_synth_t* synth, int len, int nfx,
 
 // The Mac's own sounds and effects, a file each, in this order: each uses
 // what the ones before it define.
-#include "sweeps.h"       // the breath sweeps
+#include "sweeps.h"       // the breath sweep
 #include "breathperc.h"   // the Breath Gate's percussion: scrapers, brushes,
                           // the Tamb Shake -- and the filters the rest use
 #include "feet.h"         // the drum's Feet, Stompy Feet, Bare Feet, Hand Drums

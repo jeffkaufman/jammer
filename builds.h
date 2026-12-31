@@ -9,14 +9,14 @@
 //
 // One more of the Breath Gate's own voices, for getting into and out of a
 // big moment rather than keeping time.  Played by how hard you blow, like the
-// sweeps, rather than by moving the breath like the scrapers:
+// sweep, rather than by moving the breath like the scrapers:
 //
 //   Noise Riser     noise through a band that rises from 300Hz to 12kHz and
 //                   gets louder as you blow harder
 //
 // It stops, within a few milliseconds, when the breath does, so it can't
 // carry on past what you're doing.  Summed in with the scrapers, as
-// percussion like them, after Kick Duck and the sweeps.  (There was a
+// percussion like them, after Kick Duck and the sweep.  (There was a
 // Wobble too, a saw bass with its filter swinging on the beat, until the
 // Breath Gate became percussion only.)
 // ---------------------------------------------------------------------------

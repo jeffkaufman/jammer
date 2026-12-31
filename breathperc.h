@@ -11,7 +11,7 @@
 // by moving the breath rather than by how hard it is, so holding it steady is
 // silence and every sound is set off by a movement.
 // Their own sound rather than fluidsynth's, like the whistle, and summed in
-// after the sweeps and Kick Duck, so neither touches them.
+// after the sweep and Kick Duck, so neither touches them.
 //
 //   Guiro         a stick over ridges: every 40th of the breath's range the
 //                 breath moves, one click, a tick of noise ringing through

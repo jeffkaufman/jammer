@@ -484,7 +484,7 @@ static void test_kick_duck() {
   full_reset();
 }
 
-// The breath sweeps, and the Breath Gate's percussion, are told what's on
+// The breath sweep, and the Breath Gate's percussion, are told what's on
 // and how hard you're blowing whenever either changes, and escape switches
 // it all off.
 static int told_breath;
@@ -526,24 +526,16 @@ static void play_breath_sides(float* l, float* r, float* tb_l, float* tb_r,
 static void test_breath_fx() {
   full_reset();
   breath_hook = record_breath;
-  struct { const char* cap; unsigned fx; } keys[] = {
-    {"4", BREATH_FX_SWEEP_BASS}, {"6", BREATH_FX_SWEEP_TREBLE},
-  };
-  unsigned all = 0;
-  for (int i = 0; i < 2; i++) {
-    press(keys[i].cap);
-    all |= keys[i].fx;
-    CHECK(told_fx == all && lit(keys[i].cap), "%s didn't switch its sweep on",
-          keys[i].cap);
-  }
+  press("4");
+  CHECK(told_fx == BREATH_FX_SWEEP_BASS && lit("4"),
+        "4 didn't switch the sweep on");
   handle_cc(CC_BREATH, 90);
   CHECK(told_breath == 90, "the breath effects weren't told the breath");
-  press("6");
-  CHECK(told_fx == (all & ~BREATH_FX_SWEEP_TREBLE) && !lit("6"),
-        "6 didn't switch only its own sweep off");
+  press("4");
+  CHECK(told_fx == 0 && !lit("4"), "4 again didn't switch the sweep off");
+  press("4");
   press("esc");
-  CHECK(told_fx == 0 && !lit("4") && !lit("6"),
-        "escape didn't switch the sweeps off");
+  CHECK(told_fx == 0 && !lit("4"), "escape didn't switch the sweep off");
   breath_hook = NULL;
   full_reset();
 }
@@ -5842,6 +5834,124 @@ static double keys_power(int bus, bool* elsewhere) {
   return sum;
 }
 
+// The velocity a piano key struck this hard sounds at on an endpoint, or 0 if
+// it doesn't.
+static int piano_sounds_at(int endpoint, int note, int struck) {
+  n_tapped = 0;
+  handle_piano(MIDI_ON, note, struck);
+  int velocity = 0;
+  for (int i = 0; i < n_tapped; i++) {
+    if (tapped[i].action == MIDI_ON && tapped[i].channel == endpoint) {
+      velocity = tapped[i].velocity;
+    }
+  }
+  handle_piano(MIDI_OFF, note, 0);
+  CHECK(count_tapped(MIDI_OFF, -1, endpoint) == 1,
+        "a note off should go through, whether or not the note sounded");
+  return velocity;
+}
+
+// The same for a foot bass or the arp's downbeat, by the last kick.
+static int feet_sound_at(int endpoint, int kick) {
+  last_fb_vel = kick;
+  n_tapped = 0;
+  arpeggiate_endpoint(endpoint, 0, now(), false);
+  for (int i = 0; i < n_tapped; i++) {
+    if (tapped[i].action == MIDI_ON && tapped[i].channel == endpoint) {
+      return tapped[i].velocity;
+    }
+  }
+  return 0;
+}
+
+// DIG IN, on 6: the selected endpoint is silent played softly, fades in from
+// DIG_IN_FROM and is all there by DIG_IN_FULL.
+static void test_dig_in() {
+  full_reset();
+  midi_tap = tap_midi;
+  int was_fb_vel = last_fb_vel;
+
+  CHECK(key_is_dead(key_for_cap("6")), "DIG IN should be dead on the drum");
+  strike("Q", true);
+  CHECK(key_is_dead(key_for_cap("6")), "DIG IN should be dead on the jaw harp");
+  strike("O", true);
+  CHECK(key_is_dead(key_for_cap("6")), "DIG IN should be dead on a drone");
+
+  strike("U", false);
+  CHECK(!key_is_dead(key_for_cap("6")) && !lit("6"),
+        "DIG IN should be live on Overlay, and off");
+  CHECK(piano_sounds_at(ENDPOINT_OVERLAY, 60, 20) == 75,
+        "without DIG IN a soft note should sound as usual");
+  strike("6", false);
+  CHECK(lit("6"), "6 should switch DIG IN on");
+  CHECK(piano_sounds_at(ENDPOINT_OVERLAY, 60, 1) == 0 &&
+        piano_sounds_at(ENDPOINT_OVERLAY, 60, 80) == 0,
+        "up to 80 there should be nothing");
+  int last = 0;
+  for (int v = 81; v <= 96; v++) {
+    int at = piano_sounds_at(ENDPOINT_OVERLAY, 60, v);
+    CHECK(at > last && at <= 75, "struck at %d it's at %d, after %d", v, at,
+          last);
+    last = at;
+  }
+  CHECK(last == 75 && piano_sounds_at(ENDPOINT_OVERLAY, 60, 127) == 75,
+        "from 96 up it should be all there");
+  CHECK(piano_sounds_at(ENDPOINT_OVERLAY, 60, 88) == 38,
+        "halfway should be half the velocity");
+  strike(".", false);
+  CHECK(piano_sounds_at(ENDPOINT_OVERLAY, 60, 88) == 44 &&
+        piano_sounds_at(ENDPOINT_OVERLAY, 60, 110) == 110,
+        "with VEL it should be scaled from how hard it's struck");
+
+  // Only the endpoint it's set on.
+  strike("Y", false);
+  CHECK(!lit("6") && piano_sounds_at(ENDPOINT_HI, 60, 20) == 75,
+        "DIG IN on Overlay shouldn't touch Upper");
+  strike("R", false);
+  strike("6", false);
+  CHECK(piano_sounds_at(ENDPOINT_FLEX, 60, 80) == 0 &&
+        piano_sounds_at(ENDPOINT_FLEX, 60, 96) == 127,
+        "DIG IN should work on Flex");
+
+  // Switched on under a held note, it still lets go of it.
+  strike("Y", true);
+  handle_piano(MIDI_ON, 60, 20);
+  strike("6", false);
+  n_tapped = 0;
+  handle_piano(MIDI_OFF, 60, 0);
+  CHECK(count_tapped(MIDI_OFF, -1, ENDPOINT_HI) == 1,
+        "DIG IN shouldn't leave a held note stuck");
+
+  // The foot bass, by the pedals' own range.
+  strike("W", false);
+  c->shorter[ENDPOINT_FOOTBASS] = false;
+  CHECK(feet_sound_at(ENDPOINT_FOOTBASS, 20) == 90,
+        "without DIG IN the foot bass should be at 90");
+  strike("6", false);
+  CHECK(feet_sound_at(ENDPOINT_FOOTBASS, 50) == 0 &&
+        c->current_note[ENDPOINT_FOOTBASS] == -1,
+        "a soft kick should leave the foot bass silent");
+  int half = feet_sound_at(ENDPOINT_FOOTBASS, 55);
+  CHECK(half > 0 && half < 90, "a middling kick should be partway, not %d",
+        half);
+  CHECK(feet_sound_at(ENDPOINT_FOOTBASS, 61) == 90,
+        "a firm kick should have all of the foot bass");
+  n_tapped = 0;
+  feet_sound_at(ENDPOINT_FOOTBASS, 20);
+  CHECK(count_tapped(MIDI_OFF, -1, ENDPOINT_FOOTBASS) > 0 &&
+        c->current_note[ENDPOINT_FOOTBASS] == -1 &&
+        count_tapped(MIDI_ON, -1, ENDPOINT_FOOTBASS) == 0,
+        "a soft kick after a firm one should end its note");
+
+  strike("F1", false);
+  CHECK(!c->dig_in[ENDPOINT_FOOTBASS], "F1 should switch DIG IN off");
+  strike("esc", false);
+  CHECK(!c->dig_in[ENDPOINT_OVERLAY], "a reset should switch DIG IN off");
+  last_fb_vel = was_fb_vel;
+  midi_tap = NULL;
+  full_reset();
+}
+
 static void test_extra_voices_in_the_mix() {
   if (access("FluidR3_GM.sf2", R_OK) != 0) {
     printf("no soundfont here, skipping the extra voices' mix\n");
@@ -5915,6 +6025,7 @@ int main() {
   test_grid_hat_on_the_pedals();
   test_drum_kit_reach();
   test_extra_voices();
+  test_dig_in();
   test_extra_kits();
   test_extra_voices_in_the_mix();
   test_feet();

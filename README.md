@@ -109,8 +109,9 @@ endpoint instead of switching it.
 | `` ` `` | BG | [the Breath Gate](#the-breath-gate) |
 | `1` | WH | [the whistle bass](#the-whistle-bass) |
 | `2` `3` | FB2 FB3 | Bounce Bass and Skip Bass, [the extra foot basses](#the-extra-foot-basses) |
-| `4` `6` | SB ST | [the breath sweeps](#the-breath-sweeps-and-kick-duck): bass, treble |
-| `5` | KD | [Kick Duck](#the-breath-sweeps-and-kick-duck) |
+| `4` | SB | [Sweep Bass](#sweep-bass-and-kick-duck), the breath sweep |
+| `5` | KD | [Kick Duck](#sweep-bass-and-kick-duck) |
+| `6` | DI | [Dig In](#dig-in): the selected endpoint only when you play hard |
 | `7` | K | [the Keyboard](#the-keyboard): the piano's own sound |
 | `8` `9` | Db2 Dc2 | Pad Bass and Pad Chord, a second pair of [drones](#the-drones-pads) |
 | `0` | J/R | jig time |
@@ -450,20 +451,36 @@ plays on.
   slow is a ratchet and fast a zip.
 * **Washboard** (F): the same over finer ridges, with a thimble on metal.
 
-It's all its own sound, not fluidsynth's, so the sweeps and Kick Duck leave
+It's all its own sound, not fluidsynth's, so Sweep Bass and Kick Duck leave
 it alone.
 
-### The breath sweeps and Kick Duck
+### Dig In
 
-`4` and `6` (purple, like Pulse) are the breath sweeps: filters on
-everything fluidsynth plays, but the Keyboard, that follow the breath
-controller, and leave it as
-it was when you aren't blowing.  `4`, Sweep Bass, takes more and more of the
-bass out the harder you blow (a high-pass from 10Hz up to 1.2kHz), and lets it
-back in as you stop.  `6`, Sweep Treble, does the same from the top (a low-pass
-from 18kHz down to 300Hz).  Both can be on together.  Not the whistle, which
-isn't fluidsynth's.  (There was a third, Sweep Peak, on `7`, until the
-Keyboard wanted the key.)
+`6` has the selected endpoint sound only when you play hard, for an overlay
+that comes in as you dig in.  A note struck at 80 or softer doesn't sound; from
+there it fades in, and from 96 up it's as it would be without Dig In: at the
+endpoint's usual fixed velocity, or as hard as it's struck with vel.  It's the
+velocity that's scaled, so halfway is about 12dB down on most voices, and the
+P-85's are mellower there too.  Each note goes by its own strike, so in a chord
+only the harder notes come through, and a held note stays as it came in.
+
+It's for the endpoints the piano plays -- Low, Upper, Overlay, the Keyboard and
+Flex -- and for the foot basses and the arp, which go by the last kick, or with
+Drum Chooses the last pedal.  The pedals top out at about 80, so they're
+stretched to the piano's range first: silent up to about 50 on the pedal, and
+full from about 60.  On the rest the key is drawn dead.  `F1` and `esc` switch
+it off.  The two points are `DIG_IN_FROM` and `DIG_IN_FULL` in
+`jammermidilib.h`.
+
+### Sweep Bass and Kick Duck
+
+`4` (purple, like Pulse) is Sweep Bass, the breath sweep: a filter on
+everything fluidsynth plays, but the Keyboard, that follows the breath
+controller, and leaves it as it was when you aren't blowing.  It takes more and
+more of the bass out the harder you blow (a high-pass from 10Hz up to 1.2kHz),
+and lets it back in as you stop.  Not the whistle, which isn't fluidsynth's.
+(There were two more, Sweep Treble on `6` and Sweep Peak on `7`, until Dig In
+and the Keyboard wanted the keys.)
 
 `5` (purple, like Pulse) is Kick Duck: each kick ducks everything else
 fluidsynth is playing and brings it back up over the beat, for the pump of a
@@ -493,7 +510,7 @@ on together (see [The Breath Gate](#the-breath-gate)):
 With no pedals the grid is 116 BPM, from the start of the breath; with them
 it's theirs, and carries on at their tempo if they stop while you're still
 blowing.  The Noise Riser is the Mac's own sound (`builds.h`), summed in
-after Kick Duck and the sweeps, on the drums' stem with the rest of the
+after Kick Duck and Sweep Bass, on the drums' stem with the rest of the
 Breath Gate's percussion.
 
 **Trance gate and voice leading** are on the drones: see [The drones'
@@ -608,7 +625,7 @@ would put them; the rest of the voice keys are empty.
 
 It's an endpoint like the others -- toggled, shift-selected, `-`/`=` for
 its volume -- but with a stem of its own, the keys' ([Audio
-output](#audio-output)), and neither Kick Duck nor the breath sweeps touch
+output](#audio-output)), and neither Kick Duck nor Sweep Bass touch
 it.  After a reset it's on only where that stem has an output to itself,
 which means playing into VSL Mixer, in any mode but F: sharing an output it
 would be doubling a keyboard that's playing its own sound out of its own
@@ -771,7 +788,7 @@ playing rather than `make test-mac`'s synthesized strums.
 
 The whistle's `N` and `M` turn the microphone into a **breath
 controller**, so everything the breath drives --
-Flex, the jawharp, the sweeps on `4 6 7`, the Breath Gate and its builds --
+Flex, the jawharp, Sweep Bass on `4`, the Breath Gate and its builds --
 follows what the microphone hears.  Nothing reaches the audience but what the
 breath shapes.  The whistle has to be on (`1`) for them to breathe; switching
 it off, or to another voice, lets the breath come to rest.  A real breath
@@ -1334,7 +1351,7 @@ Nothing goes to it until **`TB`** (`F2`, "talk box") is on for something:
 then that endpoint, or with it selected the mandolin, plays out of the
 talkbox instead of on its stem.  An endpoint with `TB` on
 carries the tag in its key's corner, as the mandolin's key does.  Kick Duck,
-the trance gate and the sweeps all still apply to
+the trance gate and Sweep Bass all still apply to
 what's sent.
 
 While anything has `TB` on, what the whistle's microphone, input 1, hears

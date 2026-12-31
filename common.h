@@ -91,13 +91,12 @@ static inline double breath_blown(int breath) {
 }
 
 // What the breath controller is shaping or playing, one bit each: the
-// sweeps (the Mac's 4 and 6), and the Breath Gate's percussion voices
+// sweep (the Mac's 4), and the Breath Gate's percussion voices
 // when it's on and playing one.  jammermidilib.h works out which are on; the
-// Mac's audio (macapi.h) does them.  The sweeps come first
-// and in this order, since macapi.h numbers its filters by them.
+// Mac's audio (macapi.h) does them.
 enum {
   BREATH_FX_SWEEP_BASS = 1 << 0,
-  BREATH_FX_SWEEP_TREBLE = 1 << 1,
+  // 1 << 1 was Sweep Treble's, which DIG IN's key replaced.
   // 1 << 2 was Sweep Peak's, which the Keyboard's key replaced.
   BREATH_FX_GUIRO = 1 << 3,
   BREATH_FX_WASHBOARD = 1 << 4,

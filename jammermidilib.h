@@ -86,12 +86,12 @@
 // values past TAB are the lowercase letters, which are taken.
 #define SPEECH_COMMANDS (126)
 #define SPEECH_PICKS (127)
-// And 5, Kick Duck, the breath sweeps on 4 and 6, the Keyboard on 7 and the
+// And 5, Kick Duck, Sweep Bass on 4, DIG IN on 6, the Keyboard on 7 and the
 // Breath Gate on `, toggled and selected, in the gaps: 97 is where F0 would
 // be, and there's no F0, and the punctuation isn't otherwise used.
 #define KICK_DUCK (125)
 #define BASS_SWEEP (123)
-#define TREBLE_SWEEP (124)
+#define DIG_IN (124)
 #define KEY_KEYBOARD (97)
 #define KEY_SELECT_KEYBOARD ('&')
 #define BREATH_GATE ('(')
@@ -662,6 +662,7 @@ struct Configuration {
   bool pre_unique[N_ENDPOINTS];
   bool chord[N_ENDPOINTS];
   bool vel[N_ENDPOINTS];
+  bool dig_in[N_ENDPOINTS];  // only when played hard: dig_in_level
 
   int volume_deltas[N_ENDPOINTS];
   int voices[N_ENDPOINTS];
@@ -771,10 +772,10 @@ bool jig_time;
 // kick, the foot basses and the arp (the Mac's 5).  The
 // ducking itself is the Mac's audio's, through kick_hook.
 bool kick_duck;
-// Which breath sweeps are on, BREATH_FX_SWEEP_* (common.h): the harder you
-// blow, the more 4 takes the bass out of everything fluidsynth plays, 6 the
-// treble; not blowing, they leave it as it was.  update_breath_fx adds the Breath Gate's percussion to
-// them.  All the Mac's audio's, through breath_hook.
+// Whether the breath sweep is on, BREATH_FX_SWEEP_BASS (common.h): the harder
+// you blow, the more 4 takes the bass out of everything fluidsynth plays; not
+// blowing, it leaves it as it was.  update_breath_fx adds the Breath Gate's
+// percussion to it.  All the Mac's audio's, through breath_hook.
 unsigned breath_fx;
 static void (*breath_hook)(int breath, unsigned fx) = NULL;
 // Which endpoints have TB on, a bit each, for the Mac's audio to send to the
@@ -1426,6 +1427,7 @@ void clear_endpoint() {
   c->pre_unique[c->selected_endpoint] = false;
   c->chord[c->selected_endpoint] = false;
   c->vel[c->selected_endpoint] = false;
+  c->dig_in[c->selected_endpoint] = false;
   c->talkbox[c->selected_endpoint] = false;
   c->octave_deltas[c->selected_endpoint] = 0;
   c->air_lockeds[c->selected_endpoint] = false;
@@ -1621,7 +1623,7 @@ static double kit_gain(void) {
 }
 
 // Tell the Mac's audio what the breath is doing and how hard you're blowing:
-// the sweeps that are on, and the Breath Gate's percussion if it's on and on
+// the sweep if it's on, and the Breath Gate's percussion if it's on and on
 // one of those voices.  And which endpoints have TB on, for those and for
 // everything else.
 void update_breath_fx(void) {
@@ -1751,6 +1753,28 @@ bool should_end_note(int current_len, bool is_shortish, bool is_shorter) {
   return false;
 }
 
+// DIG IN (6): an endpoint that's only there when you play hard.  Notes struck
+// at DIG_IN_FROM or softer don't sound, from there they fade in, and by
+// DIG_IN_FULL they're as they'd be without it.  Each note on its own, as it's
+// struck.
+#define DIG_IN_FROM 80
+#define DIG_IN_FULL 96
+
+// How much of its usual velocity a note struck this hard gets, 0-1.
+static double dig_in_level(int endpoint, int struck) {
+  if (!c->dig_in[endpoint]) return 1;
+  double x = (double)(struck - DIG_IN_FROM) / (DIG_IN_FULL - DIG_IN_FROM);
+  return x < 0 ? 0 : x > 1 ? 1 : x;
+}
+
+// That much of a velocity.  At least 1 of one that isn't silent, since a note
+// on at 0 is a note off.
+static int dig_in_velocity(int velocity, double level) {
+  if (level == 1) return velocity;
+  int v = (int)lround(velocity * level);
+  return v < 1 ? 1 : v;
+}
+
 void arpeggiate_endpoint(int endpoint, int subbeat, uint64_t current_time, bool drone) {
   if (!c->on[endpoint]) return;
   if (drone && c->current_note[endpoint] == -1) return;
@@ -1788,13 +1812,17 @@ void arpeggiate_endpoint(int endpoint, int subbeat, uint64_t current_time, bool 
   }
 
   if (send_note) {
-    if (selected_note != -1) {
+    // The pedals' range stretched out to the piano's, for DIG IN.
+    double level = dig_in_level(endpoint, dcn_velocity(last_fb_vel));
+    if (selected_note != -1 && level > 0) {
       int vel = c->vel[endpoint] ? last_fb_vel : 90;
       if (c->vel[endpoint] && drum_chooses_notes) {
         vel = dcn_velocity(vel);
       }
       // Acoustic Bass, softer on its high notes.
       int acoustic_vel = selected_note > note_out ? vel - 20 : vel;
+      vel = dig_in_velocity(vel, level);
+      acoustic_vel = dig_in_velocity(acoustic_vel, level);
 
       c->current_note[endpoint] = selected_note;
       c->current_fifth[endpoint] = fifth;
@@ -2652,6 +2680,19 @@ void advance_lead_schedule(void) {
   lead_now(number, led_scheduled_end);
 }
 
+// A piano key, `struck` this hard, to an endpoint that would play it at
+// `velocity`.  Note offs always go through: DIG IN may have been switched on
+// since the note was struck.
+static void piano_to_endpoint(unsigned int mode, int note, int struck,
+                              int velocity, int endpoint) {
+  if (mode == MIDI_ON) {
+    double level = dig_in_level(endpoint, struck);
+    if (level == 0) return;
+    velocity = dig_in_velocity(velocity, level);
+  }
+  psend_midi(mode, note, velocity, endpoint);
+}
+
 void handle_piano(unsigned int mode, unsigned int note_in, unsigned int val) {
   if (note_in > MIDI_MAX) {
     return;
@@ -2686,27 +2727,23 @@ void handle_piano(unsigned int mode, unsigned int note_in, unsigned int val) {
   }
 
   if (c->on[ENDPOINT_FLEX]) {
-    psend_midi(mode, note_in, MIDI_MAX, ENDPOINT_FLEX);
+    piano_to_endpoint(mode, note_in, val, MIDI_MAX, ENDPOINT_FLEX);
   }
   if (c->on[ENDPOINT_LOW] && is_bass) {
-    psend_midi(mode, note_in,
-              c->vel[ENDPOINT_LOW] ? val : 75,
-              ENDPOINT_LOW);
+    piano_to_endpoint(mode, note_in, val, c->vel[ENDPOINT_LOW] ? val : 75,
+                      ENDPOINT_LOW);
   }
   if (c->on[ENDPOINT_HI] && !is_bass) {
-    psend_midi(mode, note_in,
-              c->vel[ENDPOINT_HI] ? val : 75,
-              ENDPOINT_HI);
+    piano_to_endpoint(mode, note_in, val, c->vel[ENDPOINT_HI] ? val : 75,
+                      ENDPOINT_HI);
   }
   if (c->on[ENDPOINT_OVERLAY]) {
-    psend_midi(mode, note_in,
-              c->vel[ENDPOINT_OVERLAY] ? val : 75,
-              ENDPOINT_OVERLAY);
+    piano_to_endpoint(mode, note_in, val, c->vel[ENDPOINT_OVERLAY] ? val : 75,
+                      ENDPOINT_OVERLAY);
   }
   if (c->on[ENDPOINT_KEYBOARD]) {
-    psend_midi(mode, note_in,
-              c->vel[ENDPOINT_KEYBOARD] ? val : 75,
-              ENDPOINT_KEYBOARD);
+    piano_to_endpoint(mode, note_in, val, c->vel[ENDPOINT_KEYBOARD] ? val : 75,
+                      ENDPOINT_KEYBOARD);
   }
 }
 
@@ -3140,8 +3177,8 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
   case BASS_SWEEP:
     toggle_breath_fx(BREATH_FX_SWEEP_BASS);
     return;
-  case TREBLE_SWEEP:
-    toggle_breath_fx(BREATH_FX_SWEEP_TREBLE);
+  case DIG_IN:
+    c->dig_in[c->selected_endpoint] = !c->dig_in[c->selected_endpoint];
     return;
   case KEY_SELECT_KEYBOARD:
     c->selected_endpoint = ENDPOINT_KEYBOARD;
