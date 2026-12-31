@@ -1468,9 +1468,15 @@ of, is in each archive's README (also `samples/p85-*/README.md`).
 As with the P-85, Yamaha allows copies of its sounds for personal use only, so
 `samples/dtx500/` isn't in git or in `Jammer.app`.  All jammer needs is
 `samples/dtx500/dtx500.sf2` (20MB), or `$JAMMER_DTX_SOUNDFONT`; with it the
-startup log has `loaded soundfont .../samples/dtx500/dtx500.sf2`.
+startup log has `loaded soundfont .../samples/dtx500/dtx500.sf2`.  It's in the
+`yamaha-dtx500` folder in my Google Drive, with what it's built from:
 
-It's built from what's beside it: `take*.flac`, the DTX500's output as I played
+```
+$ mkdir -p samples/dtx500
+$ cp "<Drive>/electronic-instruments/yamaha-dtx500/dtx500.sf2" samples/dtx500/
+```
+
+To rebuild it, copy the whole folder's files there instead: `take*.flac`, the DTX500's output as I played
 each kit's pedals from soft to hard, and `take*.json`, the MIDI it sent.
 
 ```
@@ -1481,7 +1487,9 @@ $ /tmp/dtx-venv/bin/python dtx500-sf2.py --report
 The DTX500 has no MIDI in, so the pedals have to be played.  To redo a sound,
 record another take the same way and put it with the rest: hits that ring over
 each other are thrown out, so leave a second or more between them.  How it goes
-from hits to a sound at every velocity is at the top of `dtx500-sf2.py`.
+from hits to a sound at every velocity is at the top of `dtx500-sf2.py`.  Copy
+what's new back to the Drive folder, and never delete what's there: remaking it
+means playing every pedal again.
 
 ### Jammer.app, releases and tests
 
