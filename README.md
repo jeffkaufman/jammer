@@ -1476,8 +1476,9 @@ $ mkdir -p samples/dtx500
 $ cp "<Drive>/electronic-instruments/yamaha-dtx500/dtx500.sf2" samples/dtx500/
 ```
 
-To rebuild it, copy the whole folder's files there instead: `take*.flac`, the DTX500's output as I played
-each kit's pedals from soft to hard, and `take*.json`, the MIDI it sent.
+To rebuild it, copy the whole folder's files there instead: `take*.flac`,
+the DTX500's output as I played each kit's pedals from soft to hard, and
+`take*.json`, the MIDI it sent.
 
 ```
 $ python3 -m venv /tmp/dtx-venv && /tmp/dtx-venv/bin/pip install numpy soundfile
