@@ -239,7 +239,7 @@ static void speech_apply_locked(const SwAction* action) {
   case SW_SELECT: {
     const Key* key = &KEYS[action->value];
     bool selecting = action->kind == SW_SELECT;
-    if (selecting && !key_selects(key)) break;  // it would only be a click
+    if (selecting && !key_selects(key)) break;  // see key_selects
     strike_key_locked(key, selecting);
     if (speech_flash) speech_flash(action->value);
     break;

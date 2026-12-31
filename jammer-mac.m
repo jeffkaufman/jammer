@@ -390,7 +390,8 @@ static void take_snapshot(Snapshot* s) {
 //   strike         channel 16 note on/off, note = the key's macOS virtual
 //                  keycode (kVK_*), 50ms long; stable if the layout moves.
 //                  Typed, clicked or spoken, all the same.
-//   shift-strike   the same on channel 15 (selects instead of toggling)
+//   shift-strike   the same on channel 15 (selects instead of toggling,
+//                  or adds a voice instead of replacing it)
 //   root note      channel 16 CC 20, value = what change_key() got
 //   mode           channel 16 CC 21, value = musical_mode, when spoken
 //   chord number   channel 16 CC 22, value = the number, when spoken
@@ -2293,7 +2294,9 @@ static void load_source_trims(void) {
   if (strcmp(resolved, audio_device) != 0) open_output(rig()->device);
   else snprintf(wanted_output, sizeof(wanted_output), "%s", rig()->device);
   LOCK();
-  start_rig_endpoints(rig()->all_drums != had_all_drums);
+  // The drum may have been switched off for the kit's own sound, which a mode
+  // without a jack for it doesn't have.
+  start_rig_endpoints(rig()->all_drums && !had_all_drums);
   UNLOCK();
   [self rebuildAudioMenu];
   [self followOutputWithInput];
@@ -3307,7 +3310,6 @@ static void install_audio_hooks(void) {
   kick_hook = kick_duck_hit;
   feet_hook = feet_hit;
   keyboard_starts_on_hook = keys_own_output;
-  all_drums_hook = rig_plays_all_drums;
   breath_hook = breath_set;
   breath_gain_hook = breath_gain_set;
   kit_gain_hook = kit_gain_set;

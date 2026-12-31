@@ -6,8 +6,8 @@ void die(char *errmsg) {
   exit(-1);
 }
 
-void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
-                           bool pan);
+void select_endpoint_voice(int endpoint, int layer, int voice, int bank,
+                           int volume_delta, bool pan);
 
 #define CHANNEL_DRUM 9
 
@@ -182,6 +182,23 @@ static inline int voice_channel_base(int endpoint) {
   case ENDPOINT_BREATH:        return 29;
   }
   return -1;
+}
+
+// How many MIDI channels the synth mixes apart, each to its own pair: the
+// endpoints', the kicks', the voice channels and the Grid Hat's.
+#define SYNTH_CHANNELS 34
+
+// Shift and a voice's key adds it to the ones the endpoint's playing, up to
+// this many together.  The first plays on the endpoint's own channel and each
+// more on a layer of channels above, SYNTH_CHANNELS further up: fluidsynth
+// takes a channel's audio group modulo how many there are, so a layer's
+// channel is mixed into the same pair as the one it's over, and whatever's
+// done to that -- its stem, the talkbox, Kick Duck, the trance gate -- is done
+// to both.  They follow its controllers too, but for the volume, which is the
+// voice's (macapi.h's send_midi).
+#define MAX_VOICES 4
+static inline int layer_channel(int channel, int layer) {
+  return channel + layer * SYNTH_CHANNELS;
 }
 
 // The side of the main output an endpoint plays on: the drum on the right,

@@ -52,7 +52,7 @@ TOLERANCE_DB = 1.0
 FLOOR_DB = -70.0
 
 # macOS virtual keycodes (kVK_*), which is what "Jammer Keys" carries.
-VK = {"tab": 0x30, "W": 0x0D, "I": 0x22, "O": 0x1F, "U": 0x20, "1": 0x12,
+VK = {"S": 0x01, "W": 0x0D, "I": 0x22, "O": 0x1F, "U": 0x20, "1": 0x12,
       "4": 0x15, "5": 0x17}
 KICK, HIHAT = 38, 51   # MIDI_DRUM_IN_KICK, MIDI_DRUM_IN_HIHAT
 CC_BREATH = 2
@@ -123,9 +123,11 @@ def write_midi(path):
     keys = []
     # The drum's Feet, the foot bass, both drones, the piano on Overlay and
     # the whistle bass on from the start; Kick Duck from 6s and Sweep Bass
-    # from 8s.
-    for i, key in enumerate(("tab", "W", "I", "O", "U", "1")):
-        keys += strike(0.2 + 0.05 * i, key)
+    # from 8s.  The Feet with S, rather than the DTX500's kit the drum starts
+    # on, already on and selected, which isn't in git.
+    keys += strike(0.15, "S")
+    for i, key in enumerate(("W", "I", "O", "U", "1")):
+        keys += strike(0.25 + 0.05 * i, key)
     keys += strike(6.0, "5") + strike(8.0, "4")
 
     feet = []

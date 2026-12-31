@@ -351,7 +351,6 @@ static bool trance_gate_open(int pattern, double phase,
 // here too: the main output, or with TB on, the talkbox's.
 // ---------------------------------------------------------------------------
 
-#define SYNTH_CHANNELS 34  // MIDI channels, each rendered to its own pair
 #define KICK_DUCK_DEPTH 0.788f   // taken off at the bottom: about -13.5dB
 #define KICK_DUCK_ATTACK_MS 5    // down this fast, so it doesn't click
 #define KICK_DUCK_RELEASE 0.6    // back up over this much of a beat
@@ -1087,9 +1086,11 @@ void create_synth(const char* soundfont_path) {
   // reads the same setting as how many channels to open the device with.
   fluid_settings_setint(fl_settings, "synth.audio-channels", SYNTH_CHANNELS);
   fluid_settings_setint(fl_settings, "synth.audio-groups", SYNTH_CHANNELS);
-  // In sixteens, as fluidsynth has them.
+  // The layers' channels too (MAX_VOICES), which share the pairs of the ones
+  // they're over.  In sixteens, as fluidsynth has them.
+  int channels = SYNTH_CHANNELS * MAX_VOICES;
   fluid_settings_setint(fl_settings, "synth.midi-channels",
-                        (SYNTH_CHANNELS + 15) / 16 * 16);
+                        (channels + 15) / 16 * 16);
   fluid_settings_setint(fl_settings, "synth.reverb.active", 0);
   fluid_settings_setint(fl_settings, "synth.chorus.active", 0);
   // Channel 9 is percussion (ENDPOINT_DRUM == CHANNEL_DRUM == 9).
@@ -1098,12 +1099,17 @@ void create_synth(const char* soundfont_path) {
   fl_synth = new_fluid_synth(fl_settings);
   if (!fl_synth) die("couldn't create fluidsynth synth");
   fluid_settings_setint(fl_settings, "synth.audio-channels", 1);
-  fluid_synth_set_channel_type(fl_synth, CHANNEL_KICK, CHANNEL_TYPE_DRUM);
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    fluid_synth_set_channel_type(fl_synth, layer_channel(CHANNEL_DRUM, layer),
+                                 CHANNEL_TYPE_DRUM);
+    fluid_synth_set_channel_type(fl_synth, layer_channel(CHANNEL_KICK, layer),
+                                 CHANNEL_TYPE_DRUM);
+  }
   fluid_synth_set_channel_type(fl_synth, CHANNEL_HAT, CHANNEL_TYPE_DRUM);
   // Everything on the left until it's put on its side: fluidsynth starts
   // each channel in the middle, which would put a little of anything
   // nothing's panned yet on the right.
-  for (int ch = 0; ch < SYNTH_CHANNELS; ch++) {
+  for (int ch = 0; ch < channels; ch++) {
     fluid_synth_cc(fl_synth, ch, CC_PAN, 0);
     fluid_synth_cc(fl_synth, ch, CC_BALANCE, 0);
   }
@@ -1148,6 +1154,24 @@ void stop_synth() {
 // Everything sent, for test-keypad.c to watch.  NULL otherwise.
 static void (*midi_tap)(int action, int note, int velocity, int channel) = NULL;
 
+// A controller on a channel, and on those that follow it in its layer.
+static void send_cc(int channel, int cc, int value) {
+  int plain = channel % SYNTH_CHANNELS;
+  int up = channel - plain;  // to its layer
+  fluid_synth_cc(fl_synth, channel, cc, value);
+  // The kick's channel is the drum's, split off: same volume, pan, fade.
+  // And so is the Grid Hat's.
+  if (plain == CHANNEL_DRUM) {
+    fluid_synth_cc(fl_synth, up + CHANNEL_KICK, cc, value);
+    fluid_synth_cc(fl_synth, up + CHANNEL_HAT, cc, value);
+  }
+  // And a drone's voice channels are the drone's.
+  int base = voice_channel_base(plain);
+  for (int k = 0; base >= 0 && k < VOICE_CHANNELS_PER_DRONE; k++) {
+    fluid_synth_cc(fl_synth, up + base + k, cc, value);
+  }
+}
+
 void send_midi(int action, int note, int velocity, int endpoint) {
   if (note < 0) note = 0;
   if (note > 127) note = 127;
@@ -1162,17 +1186,14 @@ void send_midi(int action, int note, int velocity, int endpoint) {
   int channel = endpoint;
 
   if (action == MIDI_CC) {
-    fluid_synth_cc(fl_synth, channel, note, velocity);
-    // The kick's channel is the drum's, split off: same volume, pan, fade.
-    // And so is the Grid Hat's.
-    if (channel == CHANNEL_DRUM) {
-      fluid_synth_cc(fl_synth, CHANNEL_KICK, note, velocity);
-      fluid_synth_cc(fl_synth, CHANNEL_HAT, note, velocity);
-    }
-    // And a drone's voice channels are the drone's.
-    int base = voice_channel_base(channel);
-    for (int k = 0; base >= 0 && k < VOICE_CHANNELS_PER_DRONE; k++) {
-      fluid_synth_cc(fl_synth, base + k, note, velocity);
+    send_cc(channel, note, velocity);
+    // The layers over a channel do as it does, whether or not anything's on
+    // them, so one switched on is where the rest are.  But not its volume,
+    // which is its voice's -- except the drum's, which is every kit's.
+    bool shared = note != CC_07 || channel == CHANNEL_DRUM;
+    for (int layer = 1;
+         shared && channel < SYNTH_CHANNELS && layer < MAX_VOICES; layer++) {
+      send_cc(layer_channel(channel, layer), note, velocity);
     }
   } else if (action == MIDI_ON) {
     fluid_synth_noteon(fl_synth, channel, note, velocity);
@@ -1185,13 +1206,16 @@ void send_midi(int action, int note, int velocity, int endpoint) {
   }
 }
 
-// Bend a voice channel by this many semitones.
+// Bend a voice channel, and the layers over it, by this many semitones.
 void voice_bend(int channel, double semitones) {
   if (!fl_synth) return;
-  fluid_synth_pitch_wheel_sens(fl_synth, channel, VOICE_BEND_RANGE);
   int value = 8192 + (int)lround(semitones / VOICE_BEND_RANGE * 8192);
-  fluid_synth_pitch_bend(fl_synth, channel,
-                         value < 0 ? 0 : value > 16383 ? 16383 : value);
+  value = value < 0 ? 0 : value > 16383 ? 16383 : value;
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    int ch = layer_channel(channel, layer);
+    fluid_synth_pitch_wheel_sens(fl_synth, ch, VOICE_BEND_RANGE);
+    fluid_synth_pitch_bend(fl_synth, ch, value);
+  }
 }
 
 // The voice a source is on, for beside its name in VSL Mixer and in the log
@@ -1271,12 +1295,14 @@ void choose_voice(int channel, int bank, int voice) {
                                fallback_bank, fallback_voice);
   }
   printf("set endpoint #%d to voice %d-%d\n", channel, bank, voice);
-  if (channel == CHANNEL_DRUM) choose_voice(CHANNEL_KICK, bank, voice);
-  int base = voice_channel_base(channel);
+  int plain = channel % SYNTH_CHANNELS;
+  int up = channel - plain;  // to its layer
+  if (plain == CHANNEL_DRUM) choose_voice(up + CHANNEL_KICK, bank, voice);
+  int base = voice_channel_base(plain);
   for (int k = 0; base >= 0 && k < VOICE_CHANNELS_PER_DRONE; k++) {
     int got_bank, got_voice, sfont;
     fluid_synth_get_program(fl_synth, channel, &sfont, &got_bank, &got_voice);
-    fluid_synth_program_select(fl_synth, base + k, fl_sfont_id, got_bank,
+    fluid_synth_program_select(fl_synth, up + base + k, fl_sfont_id, got_bank,
                                got_voice);
   }
 }

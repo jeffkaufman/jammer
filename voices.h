@@ -4,9 +4,11 @@
 // Per-voice and per-endpoint volume tuning.  Include after jammermidilib.h, which supplies MIDI_MAX and the
 // send_midi()/choose_voice() platform API.
 
-void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
-                           bool pan) {
-  send_midi(MIDI_CC, CC_07, 0, endpoint);
+// `layer` is which of the endpoint's voices it is, 0 the first.
+void select_endpoint_voice(int endpoint, int layer, int voice, int bank,
+                           int volume_delta, bool pan) {
+  int channel = layer_channel(endpoint, layer);
+  send_midi(MIDI_CC, CC_07, 0, channel);
 
   int volume = 70;
   switch (voice) {
@@ -141,12 +143,12 @@ void select_endpoint_voice(int endpoint, int voice, int bank, int volume_delta,
     }
   }
 
-  send_midi(MIDI_CC, CC_07, volume, endpoint);
-  send_midi(MIDI_CC, CC_PAN, pan ? MIDI_MAX : 0, endpoint);
-  send_midi(MIDI_CC, CC_BALANCE, pan ? MIDI_MAX : 0, endpoint);
+  send_midi(MIDI_CC, CC_07, volume, channel);
+  send_midi(MIDI_CC, CC_PAN, pan ? MIDI_MAX : 0, channel);
+  send_midi(MIDI_CC, CC_BALANCE, pan ? MIDI_MAX : 0, channel);
 
   if (endpoint != CHANNEL_DRUM) {
-    choose_voice(endpoint, bank, voice);
+    choose_voice(channel, bank, voice);
   }
 }
 

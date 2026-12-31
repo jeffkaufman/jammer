@@ -87,8 +87,8 @@ int main(void) {
 
   // The drum channel used to never be sent a program change at all, so every
   // kit came out of whatever set the synth defaulted to.
-  CHECK(bank[CHANNEL_DRUM] == PERCUSSION_BANK,
-        "drum channel is on bank %d, want the percussion bank",
+  CHECK(bank[CHANNEL_DRUM] == DTX_BANK,
+        "drum channel is on bank %d, want the DTX500's",
         bank[CHANNEL_DRUM]);
   CHECK(prog[CHANNEL_DRUM] == KITS[c->drum_voice].program,
         "drum channel is on set %d, but the kit wants %d",

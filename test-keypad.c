@@ -213,7 +213,7 @@ static void test_voices() {
   CHECK(c->voices[ENDPOINT_FLEX] == 75, "picking a kit changed a voice");
   // F1 puts the kit back too, as it does every other endpoint's voice.
   press("F1");
-  CHECK(c->drum_voice == (feet_hook ? KIT_FEET : KIT_RIM) && !lit("Z"),
+  CHECK(c->drum_voice == KIT_DTX_61 && lit("A") && !lit("Z"),
         "F1 on the drum should go back to the first kit");
   press("Z");
 
@@ -324,6 +324,7 @@ static void test_ignored_flags_are_dead() {
   }
 
   select_ep("tab");  // the drum: no pitch to move, and CHORD's BREATH FILL
+  select_drum_kit(KIT_RIM);
   CHECK(!key_is_dead(key_for_cap(",")), "BREATH FILL should be live on the "
         "drum");
   CHECK(key_is_dead(key_for_cap("]")) && key_is_dead(key_for_cap("\\")),
@@ -449,6 +450,7 @@ static void count_kick_duck(uint64_t beat_ns) {
 
 static void test_kick_duck() {
   full_reset();
+  select_drum_kit(KIT_RIM);  // a kit with a pattern
   kick_hook = count_kick_duck;
   c->on[ENDPOINT_DRUM] = true;
   c->downbeat[ENDPOINT_DRUM] = true;  // the kick; the drum clears to hats
@@ -2725,6 +2727,7 @@ static const char* phrase(const char* const* words, int n, bool settled) {
 static void test_spoken_presses() {
   full_reset();
   whistle_reset();
+  select_ep("W");  // the foot bass, where they all do something
 
   // Every key that does something has a name.
   static char names[256][SW_NAME_MAX];
@@ -2953,14 +2956,16 @@ static void test_speech_dictionary() {
   full_reset();
   static char known[1024][SW_NAME_MAX];
   int n_known = 0;
-  for (int state = 0; state < 8; state++) {
+  select_drum_kit(KIT_RIM);  // a kit the pattern's keys do something on
+  for (int state = 0; state < 9; state++) {
     whistle_reset();
     mando_reset();
     c->selected_endpoint = state == 1 ? ENDPOINT_DRUM :
                            state == 2 ? ENDPOINT_DRONE_BASS :
                            state == 4 ? ENDPOINT_BREATH :
                            state == 5 ? ENDPOINT_JAWHARP :
-                           state == 7 ? ENDPOINT_OVERLAY : ENDPOINT_FLEX;
+                           state == 7 ? ENDPOINT_OVERLAY :
+                           state == 8 ? ENDPOINT_FOOTBASS : ENDPOINT_FLEX;
     if (state == 3) whistle_selected = true;
     if (state == 6) mando_selected = true;
     static char names[256][SW_NAME_MAX];
@@ -3350,7 +3355,8 @@ static void tap_midi(int action, int note, int velocity, int channel) {
 static int count_tapped(int action, int note, int channel) {
   int n = 0;
   for (int i = 0; i < n_tapped; i++) {
-    if (tapped[i].action == action && tapped[i].channel == channel &&
+    if (tapped[i].action == action &&
+        (channel == -1 || tapped[i].channel == channel) &&
         (note < 0 || tapped[i].note == note)) {
       n++;
     }
@@ -3781,8 +3787,7 @@ static void test_dtx_kits() {
   full_reset();
   midi_tap = tap_midi;
   c->on[ENDPOINT_DRUM] = true;
-  c->selected_endpoint = ENDPOINT_DRUM;
-  press("A");
+  c->selected_endpoint = ENDPOINT_DRUM;  // on 61, as it starts
   handle_cc(CC_BREATH, BREATH_FULL);
   static const struct { int pedal, note, channel; } PEDALS[] = {
     {MIDI_DRUM_IN_KICK, MIDI_DRUM_OUT_KICK_2, CHANNEL_KICK},
@@ -3840,6 +3845,7 @@ static void test_dtx_kits() {
 
 static void test_every_kick_plays() {
   full_reset();
+  select_drum_kit(KIT_RIM);
   midi_tap = tap_midi;
   c->on[ENDPOINT_DRUM] = true;
   c->downbeat[ENDPOINT_DRUM] = true;
@@ -4063,7 +4069,6 @@ static void test_tambourines() {
   hat_for(300);
   CHECK(hat_taps(0, 127) == 0, "L on the Breath Gate shouldn't play it");
   handle_cc(CC_BREATH, 0);
-  press("tab");
   select_ep("tab");
   const Key* g = key_for_cap("H");
   CHECK(strcmp(key_current_label(g), "Grid\nHat") == 0,
@@ -4071,6 +4076,7 @@ static void test_tambourines() {
   const char* spoken_hat[] = {"press", "grid", "hat"};
   CHECK(strcmp(phrase(spoken_hat, 3, true), "press H") == 0,
         "'press grid hat'");
+  select_drum_kit(KIT_RIM);
   press("H");
   CHECK(c->drum_grid_hat && lit("H") && c->drum_voice == KIT_RIM,
         "H should switch the Grid Hat on, over the kit");
@@ -4215,7 +4221,6 @@ static bool subbeats_match(const char* got, const int* want, int n) {
 static void test_grid_hat_on_the_pedals() {
   full_reset();
   midi_tap = tap_midi;
-  press("tab");
   select_ep("tab");
   press("H");
   char got[256];
@@ -4308,13 +4313,14 @@ static int feet_subbeats(int breath, bool jig, int late_ms, bool pedals,
 // filled and every step harder the harder it's blown; and nothing at all
 // without the pedals keeping a beat.
 static void test_feet() {
-  // With the Mac's sound for them, the Feet are the drum's kit to start with.
+  // The drum's selected to start with, so S is the Feet, with the Mac's sound
+  // for them.
   feet_hook = feet_record;
   full_reset();
-  CHECK(c->drum_voice == KIT_FEET, "the Feet should be the drum's first kit");
-  press("tab");
+  press("S");
+  CHECK(c->drum_voice == KIT_FEET, "S should pick the Feet from the start");
   CHECK(c->on[ENDPOINT_DRUM] && c->selected_endpoint == ENDPOINT_DRUM &&
-        lit("S"), "tab should switch the drum on, the Feet lit on S");
+        lit("S"), "the drum should be on, the Feet lit on S");
   char got[256];
   feet_subbeats(0, false, 0, true, got);
   CHECK(strncmp(got, "T 3", 3) == 0 && strstr(got, " 5") &&
@@ -4577,7 +4583,6 @@ static void test_kits_and_the_breath() {
         c->pre_unique[ENDPOINT_DRUM] && !c->doubled[ENDPOINT_DRUM] &&
         !c->upbeat_high[ENDPOINT_DRUM],
         "the drum should start on DOWNBEAT, UPBEAT and PRE UNIQ");
-  press("tab");
   select_ep("tab");
   select_drum_kit(KIT_RIM);
   const DrumKit* kit = &KITS[KIT_RIM];
@@ -4774,8 +4779,7 @@ static void test_kits_and_the_breath() {
   // The Feet follow the keys too.
   feet_hook = feet_record;
   full_reset();
-  press("tab");
-  select_ep("tab");
+  select_drum_kit(KIT_FEET);
   char got[256];
   press("K");  // UPBEAT off: at rest, "thump . . tap"
   feet_subbeats(0, false, 0, true, got);
@@ -5378,9 +5382,7 @@ static void test_keyboard() {
 // the DTX500's 61; and which mode has the Keyboard on, and which jack is the
 // mandolin's.
 static void test_rig_modes() {
-  bool (*had_drums)(void) = all_drums_hook;
   bool (*had_keyboard)(void) = keyboard_starts_on_hook;
-  all_drums_hook = rig_plays_all_drums;
   keyboard_starts_on_hook = keys_own_output;
   atomic_store(&vsl_link_active, true);
   for (int mode = RIG_NONE; mode < N_RIG_MODES; mode++) {
@@ -5389,11 +5391,9 @@ static void test_rig_modes() {
     CHECK(c->on[ENDPOINT_KEYBOARD] == (mode != RIG_F),
           "%s: the Keyboard should start %s", rig()->label,
           mode != RIG_F ? "on" : "off");
-    CHECK(c->on[ENDPOINT_DRUM] == (mode == RIG_D),
-          "%s: the drum should start %s", rig()->label,
-          mode == RIG_D ? "on" : "off");
-    CHECK(c->drum_voice == (mode == RIG_D ? KIT_DTX_61 :
-                            feet_hook ? KIT_FEET : KIT_RIM),
+    CHECK(c->on[ENDPOINT_DRUM], "%s: the drum should start on",
+          rig()->label);
+    CHECK(c->drum_voice == KIT_DTX_61,
           "%s: the drum started on kit %d", rig()->label, c->drum_voice);
     CHECK(rig()->mando_input == (mode == RIG_D ? 2 : 1),
           "%s: the mandolin's on input %d", rig()->label,
@@ -5409,16 +5409,17 @@ static void test_rig_modes() {
           "%s: %s isn't an interface VSL Mixer has", rig()->label,
           rig()->device ? rig()->device : "nothing");
   }
-  // Moving between modes, with no reset: the drum is only touched by D.
+  // Moving between modes, with no reset: the drum is only touched by going
+  // to D, which switches it on.
+  c->on[ENDPOINT_DRUM] = false;
   atomic_store(&rig_mode, RIG_D);
   start_rig_endpoints(true);
   CHECK(c->on[ENDPOINT_DRUM] && c->on[ENDPOINT_KEYBOARD],
         "going to D should switch the drum and the Keyboard on");
   atomic_store(&rig_mode, RIG_F);
-  start_rig_endpoints(true);
-  CHECK(!c->on[ENDPOINT_DRUM] && !c->on[ENDPOINT_KEYBOARD],
-        "going from D to F should switch them off");
-  c->on[ENDPOINT_DRUM] = true;
+  start_rig_endpoints(false);
+  CHECK(c->on[ENDPOINT_DRUM] && !c->on[ENDPOINT_KEYBOARD],
+        "going from D to F should switch only the Keyboard off");
   atomic_store(&rig_mode, RIG_E);
   start_rig_endpoints(false);
   CHECK(c->on[ENDPOINT_DRUM] && c->on[ENDPOINT_KEYBOARD],
@@ -5428,7 +5429,6 @@ static void test_rig_modes() {
         "only the 1818 and the M4 are VSL Mixer's");
   atomic_store(&rig_mode, RIG_NONE);
   atomic_store(&vsl_link_active, false);
-  all_drums_hook = had_drums;
   keyboard_starts_on_hook = had_keyboard;
   full_reset();
 }
@@ -5586,7 +5586,6 @@ static void test_drum_kit_reach() {
   talkbox_hook = NULL;
 
   // The Grid Hat on the kit's hat: the Ride kit's is its ride.
-  press("tab");
   select_drum_kit(KIT_RIDE);
   press("H");
   handle_cc(CC_BREATH, 60);
@@ -5656,6 +5655,233 @@ static void test_drum_kit_reach() {
   full_reset();
 }
 
+// Shift and a voice's key adds it to the ones that are on, each on a layer of
+// channels of its own, and takes it off again.
+static void test_extra_voices() {
+  full_reset();
+  CHECK(c->selected_endpoint == ENDPOINT_DRUM && lit("A") &&
+        c->drum_voice == KIT_DTX_61 && c->on[ENDPOINT_DRUM],
+        "a reset should leave the drum on, selected, and on 61");
+
+  midi_tap = tap_midi;
+  int over = layer_channel(ENDPOINT_OVERLAY, 1);
+  strike("U", false);
+  strike("N", false);
+  handle_piano(MIDI_ON, 60, 64);
+  n_tapped = 0;
+  strike("M", true);
+  CHECK(lit("N") && lit("M") && !lit("H"), "both P-85 voices should be lit");
+  CHECK(count_tapped(MIDI_CC, 123, -1) == 0,
+        "adding a voice shouldn't cut off what's sounding");
+  handle_piano(MIDI_ON, 64, 64);
+  CHECK(count_tapped(MIDI_ON, 64, ENDPOINT_OVERLAY) == 1 &&
+        count_tapped(MIDI_ON, 64, over) == 1, "a note should play in both");
+  handle_piano(MIDI_OFF, 64, 0);
+  CHECK(count_tapped(MIDI_OFF, 64, ENDPOINT_OVERLAY) == 1 &&
+        count_tapped(MIDI_OFF, 64, over) == 1, "and stop in both");
+  // VOL is both's.
+  n_tapped = 0;
+  strike("-", false);
+  CHECK(count_tapped(MIDI_CC, CC_07, ENDPOINT_OVERLAY) == 2 &&
+        count_tapped(MIDI_CC, CC_07, over) == 2, "VOL should reach both");
+  // An organ's an octave up, whatever it's with.
+  strike("H", true);
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 65, 64);
+  CHECK(count_tapped(MIDI_ON, 65, ENDPOINT_OVERLAY) == 1 &&
+        count_tapped(MIDI_ON, 65, over) == 1 &&
+        count_tapped(MIDI_ON, 77, layer_channel(ENDPOINT_OVERLAY, 2)) == 1,
+        "Rock Organ should be an octave over the other two");
+  // Four at most, and then no more.
+  strike("C", true);
+  strike("Z", true);
+  CHECK(lit("C") && !lit("Z") && lit("N"), "a fifth voice shouldn't go on");
+  // Shift again takes one off: an added one, then the first.
+  strike("C", true);
+  strike("H", true);
+  CHECK(lit("N") && lit("M") && !lit("H") && !lit("C"),
+        "shift on lit voices should take them off");
+  strike("N", true);
+  CHECK(c->voices[ENDPOINT_OVERLAY] == VOICE_P85_GPIANO2 && !lit("N") &&
+        lit("M"), "taking the first off should leave the other");
+  strike("M", true);
+  CHECK(lit("M"), "the last voice should stay");
+  // Without shift it's that voice alone, and F1 puts back just the first.
+  strike("N", true);
+  strike("N", false);
+  CHECK(lit("N") && !lit("M"), "without shift a voice should replace both");
+  strike("M", true);
+  strike("F1", false);
+  CHECK(lit("H") && !lit("M") && !lit("N"), "F1 should take extras off");
+  strike("U", false);  // which F1 switched off
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 60, 64);
+  CHECK(count_tapped(MIDI_ON, 72, -1) == 1, "and leave one voice playing");
+
+  // Acoustic Bass is softer on its high notes, and only it is.
+  strike("W", false);
+  strike("D", true);
+  c->vel[ENDPOINT_FOOTBASS] = false;
+  n_tapped = 0;
+  arpeggiate_endpoint(ENDPOINT_FOOTBASS, 72 / 2 - 1, now(), false);
+  for (int s = 0; s < N_SUBBEATS && !count_tapped(MIDI_ON, -1, -1); s++) {
+    if (upbeat(s)) arpeggiate_endpoint(ENDPOINT_FOOTBASS, s, now(), false);
+  }
+  int plain_vel = -1, acoustic_vel = -1;
+  for (int i = 0; i < n_tapped; i++) {
+    if (tapped[i].action != MIDI_ON) continue;
+    if (tapped[i].channel == ENDPOINT_FOOTBASS) plain_vel = tapped[i].velocity;
+    if (tapped[i].channel == layer_channel(ENDPOINT_FOOTBASS, 1)) {
+      acoustic_vel = tapped[i].velocity;
+    }
+  }
+  CHECK(plain_vel == 90 && acoustic_vel == 70,
+        "high notes should be 90 on SynBass and 70 on Acoustic Bass, not "
+        "%d and %d", plain_vel, acoustic_vel);
+
+  // A held note is struck in the new voice at once; voice led too, on that
+  // voice's own voice channels.
+  strike("O", false);
+  n_tapped = 0;
+  strike("C", true);
+  CHECK(count_tapped(MIDI_ON, -1, ENDPOINT_DRONE_CHORD) > 0 &&
+        count_tapped(MIDI_ON, -1, ENDPOINT_DRONE_CHORD) ==
+        count_tapped(MIDI_ON, -1, layer_channel(ENDPOINT_DRONE_CHORD, 1)),
+        "a drone should strike its chord in both voices");
+  n_tapped = 0;
+  strike("del", false);
+  int led = voice_channel_base(ENDPOINT_DRONE_CHORD);
+  CHECK(count_tapped(MIDI_ON, -1, led) == 1 &&
+        count_tapped(MIDI_ON, -1, layer_channel(led, 1)) == 1,
+        "voice led, both voices should play each note");
+  midi_tap = NULL;
+  full_reset();
+}
+
+// And the drum's kits, a DTX500 kit and the Feet together most of all.
+static void test_extra_kits() {
+  feet_hook = feet_record;
+  full_reset();
+  midi_tap = tap_midi;
+  strike("S", true);
+  CHECK(lit("A") && lit("S") && !lit("D"), "61 and the Feet should both be on");
+  CHECK(!key_is_dead(key_for_cap("K")),
+        "with the Feet on, the pattern's keys should be live");
+  static const int PEDALS[] = {MIDI_DRUM_IN_KICK, MIDI_DRUM_IN_CRASH,
+                               MIDI_DRUM_IN_SNARE, MIDI_DRUM_IN_HIHAT};
+  for (int p = 0; p < 4; p++) {
+    n_tapped = 0;
+    n_feet_heard = 0;
+    dtx_ride_ns = 0;
+    auto_hat_ns = 0;
+    handle_feet(MIDI_ON, PEDALS[p], 100);
+    CHECK(count_tapped(MIDI_ON, -1, CHANNEL_DRUM) +
+          count_tapped(MIDI_ON, -1, CHANNEL_KICK) == 1 && n_feet_heard > 0,
+          "pedal %d should play in both kits", PEDALS[p]);
+  }
+  // A hat pedal just after the Feet's own tap is that tap, but 61 has no
+  // pattern for it to be, and plays it.
+  n_tapped = 0;
+  n_feet_heard = 0;
+  auto_hat_ns = now();
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, 100);
+  CHECK(n_feet_heard == 0 && count_tapped(MIDI_ON, -1, CHANNEL_DRUM) == 1,
+        "a late hat should be 61's and not the Feet's");
+  auto_hat_ns = 0;
+
+  // A second of the DTX500's, on channels of its own.
+  strike("F", true);
+  n_tapped = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
+  CHECK(lit("F") && count_tapped(MIDI_ON, -1, CHANNEL_KICK) == 1 &&
+        count_tapped(MIDI_ON, -1, layer_channel(CHANNEL_KICK, 2)) == 1,
+        "61 and 62 should both play their kicks");
+  // Both Feet: both kicks, and the taps once.
+  strike("D", true);
+  n_feet_heard = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
+  CHECK(n_feet_heard == 2 && feet_heard[0].kind != feet_heard[1].kind,
+        "both Feet should be a thump and a board");
+  n_feet_heard = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, 100);
+  CHECK(n_feet_heard == 1, "and one tap");
+
+  // Off again, the first of them too, and the rest carry on.
+  strike("D", true);
+  strike("F", true);
+  strike("A", true);
+  CHECK(c->drum_voice == KIT_FEET && lit("S") && !lit("A") && !lit("F") &&
+        !lit("D"), "that should leave the Feet");
+  strike("A", true);
+  strike("A", false);
+  CHECK(lit("A") && !lit("S"), "A without shift should be 61 alone");
+  strike("A", true);
+  CHECK(c->drum_voice == KIT_NONE && !lit("A"), "and with it, nothing");
+  strike("S", true);
+  CHECK(lit("S") && !lit("A"), "adding to nothing should be just that");
+  feet_hook = NULL;
+  midi_tap = NULL;
+  full_reset();
+}
+
+// What an extra voice sounds like, through the real synth and mix: on the
+// same stem as the first, as loud as it is alone, and off it with TB.
+static double keys_power(int bus, bool* elsewhere) {
+  static float store[N_BUSES][KICK_DUCK_FRAMES];
+  float* buses[N_BUSES];
+  double sum = 0;
+  *elsewhere = false;
+  for (int block = 0; block < 20; block++) {
+    for (int b = 0; b < N_BUSES; b++) buses[b] = store[b];
+    memset(store, 0, sizeof(store));
+    render_kick_ducked(fl_synth, KICK_DUCK_FRAMES, 0, NULL, buses,
+                       synth_sample_rate);
+    for (int b = 0; b < N_BUSES; b++) {
+      for (int i = 0; i < KICK_DUCK_FRAMES; i++) {
+        if (b == bus) sum += store[b][i] * store[b][i];
+        else if (fabsf(store[b][i]) > 1e-6) *elsewhere = true;
+      }
+    }
+  }
+  return sum;
+}
+
+static void test_extra_voices_in_the_mix() {
+  if (access("FluidR3_GM.sf2", R_OK) != 0) {
+    printf("no soundfont here, skipping the extra voices' mix\n");
+    return;
+  }
+  create_synth("FluidR3_GM.sf2");
+  full_reset();
+  c->on[ENDPOINT_KEYBOARD] = true;
+  select_ep("7");
+  double alone[2], both;
+  bool elsewhere;
+  // N alone, M alone, then both.
+  for (int v = 0; v < 3; v++) {
+    strike(v == 0 ? "N" : "M", v == 2);
+    if (v == 2) strike("N", true);
+    fluid_synth_all_sounds_off(fl_synth, -1);
+    keys_power(BUS_KEYS, &elsewhere);  // let it go quiet
+    handle_piano(MIDI_ON, 60, 90);
+    double power = keys_power(BUS_KEYS, &elsewhere);
+    if (v < 2) alone[v] = power; else both = power;
+    CHECK(power > 0 && !elsewhere, "the Keyboard should be on the keys' stem");
+    if (v == 2) {
+      printf("the P-85's two together: %.1fdB over E.Piano 2, %.1fdB over "
+             "Grand Piano 2; %d synth voices for a note\n",
+             10 * log10(both / alone[0]), 10 * log10(both / alone[1]),
+             fluid_synth_get_active_voice_count(fl_synth));
+      CHECK(both > alone[0] && both > alone[1],
+            "both voices should be louder than either");
+    }
+    handle_piano(MIDI_OFF, 60, 0);
+  }
+  stop_synth();
+  fl_sfont_id = fl_p85_sfont_id = fl_p85_gp2_sfont_id = fl_dtx_sfont_id = -1;
+  full_reset();
+}
+
 int main() {
   jml_setup();
   // The whistle's key handling needs its state and its voice table, but no
@@ -5692,6 +5918,9 @@ int main() {
   test_channels_follow_tb();
   test_grid_hat_on_the_pedals();
   test_drum_kit_reach();
+  test_extra_voices();
+  test_extra_kits();
+  test_extra_voices_in_the_mix();
   test_feet();
   test_kits_and_the_breath();
   test_feet_sound();

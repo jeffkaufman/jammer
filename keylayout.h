@@ -21,8 +21,8 @@
 typedef enum {
   LIT_NEVER,        // momentary; only flashes when struck
   LIT_EP_ON,        // c->on[arg]
-  LIT_VOICE,        // c->voices[selected_endpoint] == arg
-  LIT_DRUM_VOICE,   // drum selected and c->drum_voice == arg
+  LIT_VOICE,        // arg is one of the selected endpoint's voices
+  LIT_DRUM_VOICE,   // drum selected and arg is one of its kits
   LIT_EP_FLAG,      // per-selected-endpoint bool, arg = FLAG_*
   LIT_GLOBAL_FLAG,  // arg = GLOBAL_*
   LIT_MODE,         // musical_mode == arg
@@ -63,7 +63,7 @@ typedef enum {
 typedef struct {
   int vk;             // macOS virtual keycode, or -1 for filler
   int note;           // what handle_keypad() receives
-  int select_note;    // what shift+key sends instead; 0 if shift does nothing
+  int select_note;    // what shift+key sends instead; 0 for the same
   const char* cap;    // the keyboard letter, printed small in the corner
   const char* shortname;  // the paper tab on the real keyboard, or NULL
   const char* label;  // what it does, spelled out; "\n" splits lines

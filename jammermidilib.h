@@ -187,7 +187,7 @@
 #define KIT_ROOM6  11
 #define KIT_SYNTH  12
 // The Feet: none of fluidsynth's, but French Canadian foot percussion, the
-// Mac's own sound (see feet_tick).  The default kit on the Mac.
+// Mac's own sound (see feet_tick).
 #define KIT_FEET   13
 // The Stompy Feet: the Feet, but their kick a heel on a stomp board, miked
 // and EQ'd towards a bass drum.  The taps are the Feet's.
@@ -644,8 +644,9 @@ struct Configuration {
   int selected_endpoint;
   bool flex_min;
 
-  // Pretend voices, by choosing which notes
+  // The drum's kit, and any more added to it with shift, or KIT_NONE.
   int drum_voice;
+  int extra_kits[MAX_VOICES - 1];
 
   bool on[N_ENDPOINTS];
   bool downbeat[N_ENDPOINTS];
@@ -664,6 +665,8 @@ struct Configuration {
 
   int volume_deltas[N_ENDPOINTS];
   int voices[N_ENDPOINTS];
+  // The ones added to it with shift, or NO_VOICE: layer i + 1's (common.h).
+  int extra_voices[N_ENDPOINTS][MAX_VOICES - 1];
   bool talkbox[N_ENDPOINTS];  // TB: to the talkbox rather than its side
 
   int octave_deltas[N_ENDPOINTS];
@@ -683,11 +686,56 @@ struct Configuration {
   bool drum_grid_hat;
 };
 
+#define NO_VOICE (-2)
+
 // TODO: allow multiple of these.
 struct Configuration global_config;
 
 // TODO: pass this around
 struct Configuration* c = &global_config;
+
+// An endpoint's voice on this layer, 0 its first, or NO_VOICE.
+static int layer_voice(int endpoint, int layer) {
+  return layer == 0 ? c->voices[endpoint]
+                    : c->extra_voices[endpoint][layer - 1];
+}
+
+static bool endpoint_has_voice(int endpoint, int voice) {
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    if (layer_voice(endpoint, layer) == voice) return true;
+  }
+  return false;
+}
+
+// And the drum's kit on it, or KIT_NONE.
+static int layer_kit(int layer) {
+  return layer == 0 ? c->drum_voice : c->extra_kits[layer - 1];
+}
+
+static bool drum_has_kit(int kit) {
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    if (layer_kit(layer) == kit) return true;
+  }
+  return false;
+}
+
+// Whether every kit that's on plays only the pedals (kit_only_pedals).
+static bool drum_only_pedals(void) {
+  if (!kit_only_pedals(c->drum_voice)) return false;
+  for (int layer = 1; layer < MAX_VOICES; layer++) {
+    int kit = layer_kit(layer);
+    if (kit != KIT_NONE && !kit_only_pedals(kit)) return false;
+  }
+  return true;
+}
+
+// Whichever of the Feet kits is on, the first of them, or KIT_NONE.
+static int drum_feet_kit(void) {
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    if (kit_is_feet(layer_kit(layer))) return layer_kit(layer);
+  }
+  return KIT_NONE;
+}
 
 /* Anything mentioned here should be initialized in voices_reset */
 
@@ -983,21 +1031,20 @@ int to_fifth(int note_out) {
   return fifth_note + (note_out - root_note);
 }
 
-// The note an endpoint actually plays for `note`: up for organs and chords,
-// and moved by its octave.
-int endpoint_note(int note, int endpoint) {
-  if (c->voices[endpoint] == 16 ||
-	c->voices[endpoint] == 18) {
+// The note an endpoint actually plays for `note` in this voice: up for organs
+// and chords, and moved by its octave.
+int voice_note(int note, int endpoint, int voice) {
+  if (voice == 16 || voice == 18) {
     note += 12;  // organs should be up an octave
   }
   // The jaw harp's voices each go up their own way for a chord, since most
   // sit higher already -- see JAWHARP_VOICES.
   int built_in = endpoint == ENDPOINT_JAWHARP
-    ? jawharp_octave(c->voices[endpoint]) : 0;
+    ? jawharp_octave(voice) : 0;
   if (c->chord[endpoint] && plays_chords(endpoint)) {
     // chords should be higher
     note += endpoint == ENDPOINT_JAWHARP
-      ? jawharp_chord(c->voices[endpoint]) : 24;
+      ? jawharp_chord(voice) : 24;
   }
 
   // Normally this is like:
@@ -1027,9 +1074,30 @@ int endpoint_note(int note, int endpoint) {
   return note;
 }
 
+// And in its first.
+int endpoint_note(int note, int endpoint) {
+  return voice_note(note, endpoint, c->voices[endpoint]);
+}
+
+// A note to an endpoint, on `channel` -- its own, or one of a drone's voice
+// channels -- in each of its voices, on their layers.  Acoustic Bass takes
+// `acoustic_velocity` (arpeggiate_endpoint).
+static void send_note_to_voices(int action, int note, int velocity,
+                                int acoustic_velocity, int endpoint,
+                                int channel) {
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    int voice = layer_voice(endpoint, layer);
+    if (voice == NO_VOICE) continue;
+    send_midi(action, voice_note(note, endpoint, voice),
+              voice == 32 ? acoustic_velocity : velocity,
+              layer_channel(channel, layer));
+  }
+}
+
 void psend_midi(int action, int note, int velocity, int endpoint) {
   if (endpoint != ENDPOINT_DRUM && (action == MIDI_ON || action == MIDI_OFF)) {
-    note = endpoint_note(note, endpoint);
+    send_note_to_voices(action, note, velocity, velocity, endpoint, endpoint);
+    return;
   }
   send_midi(action, note, velocity, endpoint);
 }
@@ -1102,9 +1170,11 @@ void all_notes_off() {
   send_midi(MIDI_CC, 123, 0, CHANNEL_PITCHED_KICK);
 }
 
-void reload_voice_setting(struct Configuration* c) {
+// Set up the selected endpoint's voice on this layer, if it has one.
+static void reload_layer(struct Configuration* c, int layer) {
   int endpoint = c->selected_endpoint;
-  int voice = c->voices[endpoint];
+  int voice = layer_voice(endpoint, layer);
+  if (voice == NO_VOICE) return;
   if (is_breath_percussion(voice)) return;  // no program to set up
   int volume_delta = c->volume_deltas[endpoint];
   bool pan = endpoint_home_right(endpoint);
@@ -1112,9 +1182,13 @@ void reload_voice_setting(struct Configuration* c) {
   if (endpoint != ENDPOINT_JAWHARP && c->ducked[endpoint]) {
     volume_delta += 20;
   }
-  select_endpoint_voice(endpoint,
+  select_endpoint_voice(endpoint, layer,
                         voice % 128, voice / 128,
                         volume_delta, pan);
+}
+
+void reload_voice_setting(struct Configuration* c) {
+  for (int layer = 0; layer < MAX_VOICES; layer++) reload_layer(c, layer);
 }
 
 // The drum's side: its channel, and on the Mac the kick's and the Grid
@@ -1133,9 +1207,11 @@ void send_drum_pan(void) {
 // Point the drum channel at this kit's percussion set, and set up the
 // pitched-kick channel if it has one.  Has to run whenever the kit changes,
 // and at startup, because until the jammer started doing this the drum
-// channel just sat on whatever program it powered up with.
+// channel just sat on whatever program it powered up with.  It's the only kit
+// on after: toggle_extra_kit adds more.
 void select_drum_kit(int kit) {
   c->drum_voice = kit;
+  for (int i = 0; i < MAX_VOICES - 1; i++) c->extra_kits[i] = KIT_NONE;
   const DrumKit* k = &KITS[kit];
 
   choose_voice(CHANNEL_DRUM, kit_bank(kit), k->program);
@@ -1160,6 +1236,8 @@ void maybe_end_pitched_kick() {
 
 void drone_endpoint_off(int endpoint);
 
+// Put the selected endpoint on this voice, and only this one:
+// toggle_extra_voice adds more.
 void select_voice(struct Configuration* c, int voice) {
   // A held note has to be struck again to sound in the new voice, and a
   // drone only strikes a note it doesn't think is already sounding -- so it
@@ -1169,6 +1247,9 @@ void select_voice(struct Configuration* c, int voice) {
   }
   endpoint_notes_off(c->selected_endpoint);
   c->voices[c->selected_endpoint] = voice;
+  for (int i = 0; i < MAX_VOICES - 1; i++) {
+    c->extra_voices[c->selected_endpoint][i] = NO_VOICE;
+  }
   reload_voice_setting(c);
   if (is_footbass(c->selected_endpoint) ||
       c->selected_endpoint == ENDPOINT_ARP ||
@@ -1228,12 +1309,17 @@ void clear_footbass_3() {
 
 // "Kick . hat hat": the kick pedal's kick, and hats on the upbeat and the
 // predown, which blowing fills out (see DRUM_FILL_FROM) -- the Feet's
-// "thump . tap tap".  And BREATH FILL on, the drum's CHORD.
+// "thump . tap tap".  And BREATH FILL on, the drum's CHORD.  All for once
+// there's a kit on that has a pattern: it starts on the DTX500's 61, which is
+// only the pedals.
 void clear_drum() {
   // Its volume, which it never used to be sent -- it sat on fluidsynth's
-  // default until -/+ moved it -- and its kit: the Feet on the Mac.
+  // default until -/+ moved it -- and its kit.
+  for (int i = 0; i < MAX_VOICES - 1; i++) {
+    c->extra_voices[ENDPOINT_DRUM][i] = NO_VOICE;  // it has extra_kits
+  }
   reload_voice_setting(c);
-  select_drum_kit(feet_hook ? KIT_FEET : KIT_RIM);
+  select_drum_kit(KIT_DTX_61);
   c->downbeat[ENDPOINT_DRUM] = true;
   c->upbeat[ENDPOINT_DRUM] = true;
   c->upbeat_high[ENDPOINT_DRUM] = false;
@@ -1383,22 +1469,15 @@ void clear_endpoint() {
 // playing its own sound out of its own jacks.
 static bool (*keyboard_starts_on_hook)(void) = NULL;
 
-// Whether jammer has to play all the drums, because the pedals' own kit isn't
-// plugged in (rigmode.h).  Then the drum starts on, and on the DTX500's kit 61,
-// sampled, rather than the Feet, which only go with that kit.
-static bool (*all_drums_hook)(void) = NULL;
-
-// What's on after a reset, or when the rig's mode changes.  It leaves the
-// drum as it is unless `drums`.
+// What's on after a reset, or when the rig's mode changes.  The drum, on the
+// DTX500's 61, if `drums`; otherwise it's left as it is.
 static void start_rig_endpoints(bool drums) {
   bool keyboard = keyboard_starts_on_hook && keyboard_starts_on_hook();
   if (!keyboard) endpoint_notes_off(ENDPOINT_KEYBOARD);
   c->on[ENDPOINT_KEYBOARD] = keyboard;
   if (!drums) return;
-  bool all = all_drums_hook && all_drums_hook();
-  if (!all) endpoint_notes_off(ENDPOINT_DRUM);
-  c->on[ENDPOINT_DRUM] = all;
-  select_drum_kit(all ? KIT_DTX_61 : feet_hook ? KIT_FEET : KIT_RIM);
+  c->on[ENDPOINT_DRUM] = true;
+  select_drum_kit(KIT_DTX_61);
 }
 
 void clear_configuration() {
@@ -1410,12 +1489,12 @@ void clear_configuration() {
     clear_endpoint();
   }
   // The Keyboard starts on, where it has an output of its own: it's the
-  // piano, which is there to be played, as the mandolin is.  Nothing else
-  // does, but the drum if it's all the drums there are.
+  // piano, which is there to be played, as the mandolin is.  And so does the
+  // drum.  Nothing else does.
   start_rig_endpoints(true);
   // The loop above leaves the selection on whatever it cleared last, so say
   // what we actually want to start on.
-  c->selected_endpoint = ENDPOINT_FOOTBASS;
+  c->selected_endpoint = ENDPOINT_DRUM;
 }
 
 void clear_status() {
@@ -1717,26 +1796,19 @@ void arpeggiate_endpoint(int endpoint, int subbeat, uint64_t current_time, bool 
       if (c->vel[endpoint] && drum_chooses_notes) {
         vel = dcn_velocity(vel);
       }
-      if (selected_note > note_out &&
-          c->voices[endpoint] == 32) {
-        vel -= 20;
-      }
-
+      // Acoustic Bass, softer on its high notes.
+      int acoustic_vel = selected_note > note_out ? vel - 20 : vel;
 
       c->current_note[endpoint] = selected_note;
       c->current_fifth[endpoint] = fifth;
       c->current_len[endpoint] = 0;
 
-      psend_midi(MIDI_ON,
-                 c->current_note[endpoint],
-                 vel,
-                 endpoint);
+      send_note_to_voices(MIDI_ON, c->current_note[endpoint], vel,
+                          acoustic_vel, endpoint, endpoint);
 
       if (c->chord[endpoint]) {
-        psend_midi(MIDI_ON,
-                   c->current_fifth[endpoint],
-                   vel,
-                   endpoint);
+        send_note_to_voices(MIDI_ON, c->current_fifth[endpoint], vel,
+                            acoustic_vel, endpoint, endpoint);
       }
 
       c->last_arpeggiation[endpoint] = current_time;
@@ -1924,30 +1996,32 @@ void arpeggiate_drum(int subbeat, uint64_t current_time) {
 static uint64_t dtx_ride_ns;
 static int dtx_ride_vel;
 
-// A drum pedal on one of the DTX500's kits: that pedal's sound, as hard as it's
-// hit.
-static void dtx_pedal(int note_in, int velocity) {
-  const DrumKit* kit = &KITS[c->drum_voice];
+// A drum pedal on one of the DTX500's kits, on this layer: that pedal's sound,
+// as hard as it's hit.
+static void dtx_pedal(int layer, int note_in, int velocity) {
+  const DrumKit* kit = &KITS[layer_kit(layer)];
+  int drum = layer_channel(CHANNEL_DRUM, layer);
   if (velocity <= 0) return;
   uint64_t t = now();
   switch (note_in) {
   case MIDI_DRUM_IN_KICK:
-    send_midi(MIDI_ON, kit->kick, velocity, CHANNEL_KICK);
+    send_midi(MIDI_ON, kit->kick, velocity,
+              layer_channel(CHANNEL_KICK, layer));
     break;
   case MIDI_DRUM_IN_SNARE:
-    psend_midi(MIDI_ON, MIDI_DRUM_OUT_RIM, velocity, ENDPOINT_DRUM);
+    send_midi(MIDI_ON, MIDI_DRUM_OUT_RIM, velocity, drum);
     break;
   case MIDI_DRUM_IN_CRASH:
     dtx_ride_ns = t;
     dtx_ride_vel = velocity;
-    psend_midi(MIDI_ON, MIDI_DRUM_OUT_RIDE, velocity, ENDPOINT_DRUM);
+    send_midi(MIDI_ON, MIDI_DRUM_OUT_RIDE, velocity, drum);
     break;
   case MIDI_DRUM_IN_HIHAT:
     if (t - dtx_ride_ns < CROSSTALK_MS * 1000000ULL &&
         velocity < CROSSTALK_VEL * dtx_ride_vel) {
       break;
     }
-    psend_midi(MIDI_ON, kit->hihat, velocity, ENDPOINT_DRUM);
+    send_midi(MIDI_ON, kit->hihat, velocity, drum);
     break;
   }
 }
@@ -1957,11 +2031,18 @@ static void dtx_pedal(int note_in, int velocity) {
 // the snare (pedal 1) the set's rim, the hihat (4) its closed hat, and the
 // crash (3) its ride.  The kick (2) is the kit's kick, with DOWNBEAT on:
 // count_drum_hit and arpeggiate_drum see to that.  At the pedal's velocity
-// with VEL on, as the kick is, and harder the harder it's blown.
-void kit_pedal(int note_in, int velocity) {
-  if (!c->on[ENDPOINT_DRUM] || !kit_plays_notes(c->drum_voice)) return;
-  if (kit_only_pedals(c->drum_voice)) {
-    dtx_pedal(note_in, velocity);
+// with VEL on, as the kick is, and harder the harder it's blown.  And not at
+// all if it's `late_hat`, the pattern's own hat a little late.
+//
+// The DTX500's kits play every hit, each that's on; any other of fluidsynth's
+// plays only as the first kit, since none has a key to add it with.
+void kit_pedal(int note_in, int velocity, bool late_hat) {
+  if (!c->on[ENDPOINT_DRUM]) return;
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    if (kit_only_pedals(layer_kit(layer))) dtx_pedal(layer, note_in, velocity);
+  }
+  if (late_hat || !kit_plays_notes(c->drum_voice) ||
+      kit_only_pedals(c->drum_voice)) {
     return;
   }
   const DrumKit* kit = &KITS[c->drum_voice];
@@ -2309,14 +2390,14 @@ static void led_strike(int endpoint, int slot, int note, int vel) {
   if (led_bend[endpoint][slot] != 0) voice_bend(channel, 0);
   led_bend[endpoint][slot] = 0;
   led_glide_end[endpoint][slot] = 0;
-  send_midi(MIDI_ON, endpoint_note(note, endpoint), vel, channel);
+  send_note_to_voices(MIDI_ON, note, vel, vel, endpoint, channel);
   led_keys[endpoint][slot] = note;
 }
 
 static void led_release(int endpoint, int slot) {
   if (led_keys[endpoint][slot] == -1) return;
-  send_midi(MIDI_OFF, endpoint_note(led_keys[endpoint][slot], endpoint), 0,
-            led_channel(endpoint, slot));
+  send_note_to_voices(MIDI_OFF, led_keys[endpoint][slot], 0, 0, endpoint,
+                      led_channel(endpoint, slot));
   led_keys[endpoint][slot] = -1;
 }
 
@@ -2677,9 +2758,62 @@ void toggle_endpoint(int endpoint) {
   update_breath_fx();  // the Breath Gate's percussion comes and goes with it
 }
 
-// A kit's key: that kit, or if it's the one on, no kit at all.
+// Whether the voice key being pressed has shift with it (keypad.h's
+// strike_key_locked), and so adds its voice or kit to those that are on, or
+// takes it back off, rather than replacing them.
+static bool voice_key_adds;
+
+// Add a kit to the ones that are on, or take it off if it's one of them.
+static void toggle_extra_kit(int kit) {
+  if (c->drum_voice == KIT_NONE) {
+    select_drum_kit(kit);
+    return;
+  }
+  int* extra = c->extra_kits;
+  if (c->drum_voice == kit) {
+    // The next takes its place, on the drum's own channel.
+    int rest[MAX_VOICES - 1];
+    memcpy(rest, extra, sizeof(rest));
+    int next = KIT_NONE;
+    for (int i = 0; i < MAX_VOICES - 1 && next == KIT_NONE; i++) {
+      next = rest[i];
+      rest[i] = KIT_NONE;
+    }
+    select_drum_kit(next);
+    memcpy(extra, rest, sizeof(rest));
+    return;
+  }
+  int spare = -1;
+  for (int i = MAX_VOICES - 2; i >= 0; i--) {
+    if (extra[i] == kit) {
+      extra[i] = KIT_NONE;
+      return;
+    }
+    if (extra[i] == KIT_NONE) spare = i;
+  }
+  if (spare < 0) {
+    printf("already %d kits on; not adding another\n", MAX_VOICES);
+    return;
+  }
+  extra[spare] = kit;
+  if (kit_plays_notes(kit)) {
+    choose_voice(layer_channel(CHANNEL_DRUM, spare + 1), kit_bank(kit),
+                 KITS[kit].program);
+  }
+}
+
+// A kit's key: that kit alone, or if it already is, no kit at all.  With shift
+// it's added to the ones that are on.
 void pick_drum_kit(int kit) {
-  select_drum_kit(c->drum_voice == kit ? KIT_NONE : kit);
+  if (voice_key_adds) {
+    toggle_extra_kit(kit);
+    return;
+  }
+  bool alone = c->drum_voice == kit;
+  for (int i = 0; i < MAX_VOICES - 1; i++) {
+    if (c->extra_kits[i] != KIT_NONE) alone = false;
+  }
+  select_drum_kit(alone ? KIT_NONE : kit);
 }
 
 // A key that changes how a held note is played -- OCT, CHORD -- cuts the
@@ -2690,6 +2824,51 @@ static void restrike_held_note(int endpoint) {
   if (!holds_bass_note(endpoint)) return;
   drone_endpoint_off(endpoint);
   update_bass(/*force_refresh=*/true);
+}
+
+// Add a voice to the ones the selected endpoint's playing, or take it off if
+// it's one of them -- but never the last.
+static void toggle_extra_voice(int voice) {
+  int endpoint = c->selected_endpoint;
+  int* extra = c->extra_voices[endpoint];
+  if (c->voices[endpoint] == voice) {
+    int next = 0;
+    while (next < MAX_VOICES - 1 && extra[next] == NO_VOICE) next++;
+    if (next == MAX_VOICES - 1) return;
+    // The next takes its place, on the endpoint's own channel, so what's
+    // sounding has to stop: its note offs would go to the wrong one.
+    if (holds_bass_note(endpoint)) drone_endpoint_off(endpoint);
+    endpoint_notes_off(endpoint);
+    c->voices[endpoint] = extra[next];
+    extra[next] = NO_VOICE;
+    reload_layer(c, 0);
+    restrike_held_note(endpoint);
+    return;
+  }
+  int spare = -1;
+  for (int i = MAX_VOICES - 2; i >= 0; i--) {
+    if (extra[i] == voice) {
+      extra[i] = NO_VOICE;
+      send_midi(MIDI_CC, 123, 0, layer_channel(endpoint, i + 1));
+      return;
+    }
+    if (extra[i] == NO_VOICE) spare = i;
+  }
+  if (spare < 0) {
+    printf("already %d voices on; not adding another\n", MAX_VOICES);
+    return;
+  }
+  // What's sounding carries on, and the new voice comes in on the next note --
+  // but for a note that's held, which it has to be struck for.
+  extra[spare] = voice;
+  reload_layer(c, spare + 1);
+  restrike_held_note(endpoint);
+}
+
+// A voice's key: that voice alone, or with shift, as well.
+static void pick_voice(int voice) {
+  if (voice_key_adds) toggle_extra_voice(voice);
+  else select_voice(c, voice);
 }
 
 void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
@@ -2734,7 +2913,7 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
   if (c->selected_endpoint == ENDPOINT_JAWHARP) {
     int index = jawharp_voice_for_note(note_in);
     if (index >= 0) {
-      select_voice(c, JAWHARP_VOICES[index].program);
+      pick_voice(JAWHARP_VOICES[index].program);
       return;
     }
     if (is_voice_key(note_in)) return;
@@ -2742,7 +2921,7 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
   if (is_drone(c->selected_endpoint)) {
     int index = drone_voice_for(c->selected_endpoint, note_in);
     if (index >= 0) {
-      select_voice(c, DRONE_VOICES[index].program);
+      pick_voice(DRONE_VOICES[index].program);
       return;
     }
     if (is_voice_key(note_in)) return;
@@ -3016,21 +3195,21 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
     musical_mode = MODE_BETH_COHENS;
     return;
   // punchy
-  case 'A': select_voice(c, 39); return;
-  case 'S': select_voice(c, 38); return;
-  case 'D': select_voice(c, 32); return;
+  case 'A': pick_voice(39); return;
+  case 'S': pick_voice(38); return;
+  case 'D': pick_voice(32); return;
     // rejected 12, 0, 8, 45, 33, 5, 12
-  case 'N': select_voice(c, VOICE_P85_EPIANO2); return;
-  case 'F': select_voice(c, 16); return;
-  case 'M': select_voice(c, VOICE_P85_GPIANO2); return;
-  case 'G': select_voice(c, 35); return;
-  case 'H': select_voice(c, 18); return;
+  case 'N': pick_voice(VOICE_P85_EPIANO2); return;
+  case 'F': pick_voice(16); return;
+  case 'M': pick_voice(VOICE_P85_GPIANO2); return;
+  case 'G': pick_voice(35); return;
+  case 'H': pick_voice(18); return;
   // continuous
-  case 'Z': select_voice(c, 75); return;
-  case 'X': select_voice(c, 85); return;
-  case 'C': select_voice(c,  4); return;
-  case 'V': select_voice(c, 67); return;
-  case 'B': select_voice(c, 81); return;
+  case 'Z': pick_voice(75); return;
+  case 'X': pick_voice(85); return;
+  case 'C': pick_voice(4); return;
+  case 'V': pick_voice(67); return;
+  case 'B': pick_voice(81); return;
   }
 }
 
@@ -3062,10 +3241,8 @@ void handle_feet(unsigned int mode, unsigned int note_in, unsigned int val) {
   // it takes the rest of the beat over, above, but doesn't play it again.
   bool late_hat = note_in == MIDI_DRUM_IN_HIHAT &&
     now() - auto_hat_ns < AUTO_HAT_PEDAL_MS * 1000000ULL;
-  if (!late_hat) {
-    feet_pedal(note_in, val, now());
-    kit_pedal(note_in, val);
-  }
+  if (!late_hat) feet_pedal(note_in, val, now());
+  kit_pedal(note_in, val, late_hat);
   count_drum_hit(note_in);
   if (note_in == MIDI_DRUM_IN_KICK) kick_duck_kick(now());
   if (drum_chooses_notes ||
@@ -3377,7 +3554,8 @@ static bool breath_grid(uint64_t t, uint64_t start, uint64_t* beat,
 // upbeat a subbeat early and in jig time its lilt -- and from the start of
 // the breath at an even 116 BPM when they aren't.  On a channel of its own,
 // set to the kit's percussion set (select_drum_kit), so it blends with the
-// kit, and panned with the drum.  Over the Feet it's theirs, a toe's tap
+// kit -- the first, with more than one on -- and panned with the drum.  Over
+// the Feet it's theirs, a toe's tap
 // (the Mac's), and with no kit the Standard set's hat.  With the drum on and H switching it on, a layer over
 // whichever kit's playing, which it leaves be, as the drum's modifier keys
 // leave it: it's for over a drum synth the pedals play, the Feet or a kit,
@@ -3532,7 +3710,7 @@ int feet_jig;
 uint64_t feet_last_step_ns;  // when the last step it played was due
 
 static bool feet_playing(void) {
-  return c->on[ENDPOINT_DRUM] && kit_is_feet(c->drum_voice);
+  return c->on[ENDPOINT_DRUM] && drum_feet_kit() != KIT_NONE;
 }
 
 static double feet_hard(void) {
@@ -3583,15 +3761,16 @@ static double bare_force(double velocity) {
 
 // The kit's kick, the Bare Feet's or the Hand Drums', or -1 for another.
 static int bare_base(void) {
-  return c->drum_voice == KIT_BARE_FEET ? FEET_BARE_KICK :
-    c->drum_voice == KIT_HAND_DRUMS ? FEET_HAND_KICK : -1;
+  int kit = drum_feet_kit();
+  return kit == KIT_BARE_FEET ? FEET_BARE_KICK :
+    kit == KIT_HAND_DRUMS ? FEET_HAND_KICK : -1;
 }
 
 // A pedal's Feet step as theirs.  The Bare Feet's hihat and ride pedals
 // play each other's: the ride's slap on the hat pedal and the hihat's
 // lighter one on the ride pedal.  The grid's hats are still the hihat's.
 static int bare_kind(int kind) {
-  bool bare = c->drum_voice == KIT_BARE_FEET;
+  bool bare = drum_feet_kit() == KIT_BARE_FEET;
   switch (kind) {
   case FEET_TAP: return bare_base() + (bare ? BARE_RIDE : BARE_HIHAT);
   case FEET_TAP_LOW: return bare_base() + BARE_SNARE;
@@ -3629,7 +3808,15 @@ void feet_pedal(int note_in, int velocity, uint64_t current_time) {
   if (kind == FEET_THUMP) {
     feet_kick_vels[feet_kicks++ % FEET_KICKS] = velocity;
     if (!c->downbeat[ENDPOINT_DRUM]) return;
-    if (c->drum_voice == KIT_STOMPY_FEET) kind = FEET_BOARD;
+    // With the Feet and the Stompy Feet both on, both their kicks; the rest
+    // of their steps are the same ones.
+    if (drum_has_kit(KIT_STOMPY_FEET)) {
+      kind = FEET_BOARD;
+      if (drum_has_kit(KIT_FEET)) {
+        feet_hook(FEET_THUMP, fmin(1, feet_hard() + feet_vel_hard(velocity)),
+                  feet_vel_level(velocity) * mac_gain(ENDPOINT_DRUM), false);
+      }
+    }
   }
   if (bare_base() >= 0) {
     feet_hook(bare_kind(kind), bare_force(velocity), mac_gain(ENDPOINT_DRUM),

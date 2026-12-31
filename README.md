@@ -43,7 +43,9 @@ the physical keyboard in the middle, and what it actually does underneath:
 * **Letter keys** (orange) pick the voice for the selected endpoint — or the
   drum sound, when the drum endpoint is selected, or a pad, when a drone is.
   The drones, the Breath Gate, the jaw harp, the whistle and the mandolin
-  each have a list of their own: see their sections.
+  each have a list of their own: see their sections.  Hold shift to add a
+  voice to the ones that are on instead of replacing them: see [Several voices
+  at once](#several-voices-at-once).
 * **Modifier keys** (purple) are the per-endpoint flags: downbeat, upbeat,
   chord, octave, and so on.  They light up for whichever endpoint is selected,
   so switching endpoints switches what's lit.  On the drum, and on the drones,
@@ -57,10 +59,34 @@ the physical keyboard in the middle, and what it actually does underneath:
   input -- see [The mandolin](#the-mandolin).
 
 Click the key signature at the top left to play in another key.  You can click
-keyboard keys with the mouse too, shift-clicking to select.
+keyboard keys with the mouse too, shift-clicking for shift.
+
+It starts with the drum on and selected, on the DTX500's kit 61, and `esc` goes
+back to that.  Where the DTX's own sound is plugged in, `tab` switches jammer's
+off so they don't double.
 
 Cmd-Q does nothing, since `Q` is the jaw harp and right beside it: quit from
 the menu, or close the window.  A key held down is one strike.
+
+### Several voices at once
+
+Shift and a voice's key adds that voice to the selected endpoint, up to four
+together, all lit: shift-`7`, `N`, shift-`M` is the Keyboard on both of the
+P-85's voices.  Shift and a lit one takes it off again, but for the last, and
+any voice's key without shift goes back to that one alone.  Everything about
+the endpoint -- its flags, octave, `-`/`=`, TB -- is all its voices'.  Each
+plays at the level it has on its own, so two are a little louder than one.
+
+It works on every endpoint fluidsynth plays, the drones and the jaw harp
+included, and on the drum's kits: `S` with shift puts the Feet over 61.  There
+the pattern's keys and the breath work the Feet, and 61 still plays just what
+the pedals hit; the Grid Hat plays the first kit's hat.  The Breath Gate's and
+the mandolin's voices are each on and off by themselves already, with or
+without shift.  The whistle isn't fluidsynth's and plays one voice at a time,
+so there shift does nothing more.
+
+In code, each added voice is on a layer of MIDI channels of its own over the
+endpoints' (`MAX_VOICES` in `common.h`).
 
 ### The keys
 
@@ -153,43 +179,43 @@ tempo and so start no beat of their own.  And upbeat, doubled and pre uniq put
 the kit's hat, or the Feet's toe, on the upbeat, the preup and the predown.
 Chord, which the drum has no use for, is breath fill there: whether blowing
 fills out the kit; and `M` next to it, which has no kit on it, is breath hard,
-in purple: whether blowing has everything hit harder.  The drum starts on
-downbeat, upbeat, pre uniq, breath fill, breath hard and vel: "kick . hat hat",
-the breath filling it out and hitting it harder, and each pedal as hard as it's
-hit.  And on the drums' [stem](#audio-output), with TB off -- its
-kits, the Feet and the Grid Hat all go where the drum does.  Hit the hat pedal
-(4) any time after the kick, and the rest of that beat's in-between steps --
-the hats, or the Feet's taps, whether the keys put them in or the breath fills
-them -- are left to it, until the next kick: the kick alone gets "kick . hat
-hat", and the hat pedal can take over from it and hand it back a beat at a
-time.  The rim and ride pedals leave them be.  A hat pedal within 80ms after
-the pattern's own hat or tap is taken for that one, a little late: it takes
-over the rest of the beat, but plays nothing more.
+in purple: whether blowing has everything hit harder.  The drum starts on 61,
+which has no pattern, but for a kit that does it starts with downbeat, upbeat,
+pre uniq, breath fill, breath hard and vel: "kick . hat hat", the breath
+filling it out and hitting it harder, and each pedal as hard as it's hit.  And
+on the drums' [stem](#audio-output), with TB off -- its kits, the Feet and the
+Grid Hat all go where the drum does.  Hit the hat pedal (4) any time after the
+kick, and the rest of that beat's in-between steps -- the hats, or the Feet's
+taps, whether the keys put them in or the breath fills them -- are left to it,
+until the next kick: the kick alone gets "kick . hat hat", and the hat pedal
+can take over from it and hand it back a beat at a time.  The rim and ride
+pedals leave them be.  A hat pedal within 80ms after the pattern's own hat or
+tap is taken for that one, a little late: it takes over the rest of the beat,
+but plays nothing more.
 
 **The drum's kits**: with the drum selected, `S` is the Feet and `D` the Stompy
 Feet, the other nine voice keys are [the DTX500's kits](#the-dtx500s-kits), and
 `H` switches the Grid Hat on and off over whichever of them is on.  The lit
 kit's key again switches the kit off altogether, leaving the pedals and the
-pattern silent and the Grid Hat, if it's on, on its own.  The Feet are the kit
-it starts on, but for where the rig has jammer play all the drums, which starts
-on the DTX500's 61.  Switch the drum on with `tab` for them.  Rim, the Bare
+pattern silent and the Grid Hat, if it's on, on its own.  Shift and a kit's key
+[adds it](#several-voices-at-once) to the one that's on.  The DTX500's 61 is
+the kit it starts on, and `tab` switches the drum off and on.  Rim, the Bare
 Feet, the Hand Drums, the 808s and the Rooms, below, are still there but not on
-a key: `handle_keypad` and `keylayout.h` are where to put one back.
-Every kit but the DTX500's plays the same way: each drum pedal is a sound of
-its own whenever
-it's hit, beat or no beat, and while the pedals keep a beat the modifier keys
-set the pattern -- which the breath fills out.  Blowing fills in the steps the
-keys leave out, of the preup, upbeat and predown, from about 15% of the breath
-to as loud as the rest by half, so from the start "kick . hat hat" fills in to
-"kick hat hat hat" -- with breath fill (`,`) on, as it starts; and has
-everything hit harder the harder you blow, as hard as it goes by 90% -- with
-breath hard (`M`) on, as it starts. Either can be off without the other.  On
-fluidsynth's kits, Rim, the 808s and the Rooms, the pedals are the kit's kick
-on 2 (with downbeat), its side stick on 1, its closed hat on 4 and its ride on
-3, each levelled against the Standard set by `kitlevels` as the rest of the kit
-is, at 90, or as hard as they're hit with vel; and blowing all the way plays
-everything a third again as hard, and on the Mac turns the kit up by as much as
-6dB besides, since a kick's velocity is already near the top.
+a key: `handle_keypad` and `keylayout.h` are where to put one back. Every kit
+but the DTX500's plays the same way: each drum pedal is a sound of its own
+whenever it's hit, beat or no beat, and while the pedals keep a beat the
+modifier keys set the pattern -- which the breath fills out.  Blowing fills in
+the steps the keys leave out, of the preup, upbeat and predown, from about 15%
+of the breath to as loud as the rest by half, so from the start "kick . hat
+hat" fills in to "kick hat hat hat" -- with breath fill (`,`) on, as it starts;
+and has everything hit harder the harder you blow, as hard as it goes by 90% --
+with breath hard (`M`) on, as it starts. Either can be off without the other.
+On fluidsynth's kits, Rim, the 808s and the Rooms, the pedals are the kit's
+kick on 2 (with downbeat), its side stick on 1, its closed hat on 4 and its
+ride on 3, each levelled against the Standard set by `kitlevels` as the rest of
+the kit is, at 90, or as hard as they're hit with vel; and blowing all the way
+plays everything a third again as hard, and on the Mac turns the kit up by as
+much as 6dB besides, since a kick's velocity is already near the top.
 
 <a name="the-dtx500s-kits"></a>**The DTX500's kits**: the ones I use on the
 DTX500, sampled from it, so its sound doesn't need plugging in, only its MIDI,
@@ -1239,11 +1265,11 @@ it's in, leaving out the spares.  All of them are in VSL Mixer's README, under
 Modes.  The microphone is always in input 1, and the mandolin in 2, except in
 D: there it's in 3, a line input, and turned up 15dB to make up for it
 (measured on the M4; `RIG_MODES` in `rigmode.h`).  D also has no jack for the
-DTX's own sound, so the drum starts on, on the Rim kit from fluidsynth's
-Standard set.  The Keyboard starts on in all of them but F.  In B, C, E and F
-the venue runs mains but the fiddle still comes to our interface, for our
-monitors or to be recorded, so it needs a Y after its pedals, one side to the
-venue: the menu says "fiddle (Y to venue)".
+DTX's own sound, so changing to it switches the drum on if it's off.  The
+Keyboard starts on in all of them but F.  In B, C, E and F the venue runs mains
+but the fiddle still comes to our interface, for our monitors or to be
+recorded, so it needs a Y after its pedals, one side to the venue: the menu
+says "fiddle (Y to venue)".
 
 VSL Mixer has to be running.  If there's anything on its board but a mode as
 it loads, jammer asks before replacing it, and the old one is kept there as
@@ -1266,7 +1292,7 @@ lands in the same MIDI file as the pedals, in time with the audio:
 * a key strike -- typed, clicked or spoken -- is a 50ms note on channel
   16, its note number the key's macOS virtual keycode (`kVK_*`), which
   stays put if the layout changes;
-* a shifted strike (select) is the same on channel 15;
+* a shifted strike (select, or add a voice) is the same on channel 15;
 * the root note, picked from its menu or spoken, is CC 20 on channel 16,
   the value what `change_key()` got; a spoken mode is CC 21 and a spoken
   chord number CC 22.

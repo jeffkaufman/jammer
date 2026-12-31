@@ -71,6 +71,4 @@ static const RigMode* rig(void) {
   return &RIG_MODES[atomic_load_explicit(&rig_mode, memory_order_relaxed)];
 }
 
-static bool rig_plays_all_drums(void) { return rig()->all_drums; }
-
 #endif

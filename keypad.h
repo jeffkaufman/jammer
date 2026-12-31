@@ -294,7 +294,7 @@ static bool endpoint_uses_flag(int ep, int flag) {
   if (ep == ENDPOINT_DRUM) {
     // The DTX500's kits are the pedals and nothing else: no pattern, no
     // breath, and always as hard as they're hit.
-    return !kit_only_pedals(c->drum_voice) || flag == FLAG_TALKBOX ||
+    return !drum_only_pedals() || flag == FLAG_TALKBOX ||
       flag == FLAG_DUCKED || flag == FLAG_AIR_LOCKED ||
       flag == FLAG_FOLLOWS_AIR || flag == FLAG_GRID_HAT;
   }
@@ -342,8 +342,9 @@ static bool key_is_dead(const Key* key) {
 // Caller holds the lock.
 static void (*key_strike_hook)(const Key* key, bool selecting) = NULL;
 
-// Strike a key, as a keypress would, minus the drawing.  Caller must hold the
-// lock.
+// Strike a key, as a keypress would, minus the drawing.  `selecting` is with
+// shift: an endpoint's key selects it rather than switching it, and a voice's
+// key adds the voice to those that are on.  Caller must hold the lock.
 static void strike_key_locked(const Key* key, bool selecting) {
   if (key_strike_hook) key_strike_hook(key, selecting);
   int note = (selecting && key->select_note) ? key->select_note : key->note;
@@ -357,7 +358,9 @@ static void strike_key_locked(const Key* key, bool selecting) {
       whistle_reset();
       mando_reset();
     }
+    voice_key_adds = selecting && key->group == GROUP_VOICE;
     keypad_key(note);
+    voice_key_adds = false;
   }
 }
 
@@ -570,8 +573,9 @@ static int key_spoken_names(char (*names)[SW_NAME_MAX], int* keys, int max) {
   return n;
 }
 
-// Whether shift-clicking this key means anything, so "select ..." can refuse
-// the keys where it would just be a click.
+// Whether shift-clicking this key selects something, so "select ..." can
+// refuse the rest: the keys where it would just be a click, and the voices',
+// where it would add one.
 static bool key_selects(const Key* key) {
   return key->select_note || key->lit == LIT_WHISTLE_ON ||
     key->lit == LIT_MANDO_ON;
@@ -634,11 +638,12 @@ static bool key_is_lit(const Key* key) {
   }
   int jawharp = jawharp_voice_on_key(key);
   if (jawharp >= 0) {
-    return c->voices[ENDPOINT_JAWHARP] == JAWHARP_VOICES[jawharp].program;
+    return endpoint_has_voice(ENDPOINT_JAWHARP,
+                              JAWHARP_VOICES[jawharp].program);
   }
   if (drone_keys_active() && key->group == GROUP_VOICE) {
     int index = drone_voice_for(sel, key->note);
-    return index >= 0 && c->voices[sel] == DRONE_VOICES[index].program;
+    return index >= 0 && endpoint_has_voice(sel, DRONE_VOICES[index].program);
   }
 
   // A flag this endpoint ignores goes dark with the rest of its key, even if
@@ -654,8 +659,8 @@ static bool key_is_lit(const Key* key) {
 
   switch (lit) {
   case LIT_EP_ON:       return c->on[arg];
-  case LIT_VOICE:       return !drums_selected && c->voices[sel] == arg;
-  case LIT_DRUM_VOICE:  return drums_selected && c->drum_voice == arg;
+  case LIT_VOICE:       return !drums_selected && endpoint_has_voice(sel, arg);
+  case LIT_DRUM_VOICE:  return drums_selected && drum_has_kit(arg);
   case LIT_EP_FLAG:     return ep_flag(sel, arg);
   case LIT_GLOBAL_FLAG: return global_flag(arg);
   case LIT_MODE:        return musical_mode == arg;
