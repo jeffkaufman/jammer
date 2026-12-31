@@ -2281,7 +2281,6 @@ static void load_source_trims(void) {
 }
 
 - (void)adoptRigMode:(int)mode {
-  bool had_all_drums = rig()->all_drums;
   atomic_store(&rig_mode, mode);
   printf("rig: %s\n", rig()->label);
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
@@ -2294,9 +2293,7 @@ static void load_source_trims(void) {
   if (strcmp(resolved, audio_device) != 0) open_output(rig()->device);
   else snprintf(wanted_output, sizeof(wanted_output), "%s", rig()->device);
   LOCK();
-  // The drum may have been switched off for the kit's own sound, which a mode
-  // without a jack for it doesn't have.
-  start_rig_endpoints(rig()->all_drums && !had_all_drums);
+  start_rig_endpoints();
   UNLOCK();
   [self rebuildAudioMenu];
   [self followOutputWithInput];

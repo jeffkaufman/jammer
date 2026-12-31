@@ -14,7 +14,8 @@ logic is in `jammermidilib.h`.
 
 It looks for these MIDI devices, by name:
 
-* the foot pedals: a Yamaha DTX 500 used as a pedal brain, as `mio` or `DTX`
+* the foot pedals: a Yamaha DTX 500 used as a pedal brain, as `mio` or `DTX`,
+  for its MIDI only: the drums' sound is jammer's
 * a TE-Control `Breath Controller`
 * the piano: `Piano`, `Roland` or `USB MIDI Interface`, or failing those,
   any device it doesn't recognize
@@ -62,8 +63,7 @@ Click the key signature at the top left to play in another key.  You can click
 keyboard keys with the mouse too, shift-clicking for shift.
 
 It starts with the drum on and selected, on the DTX500's kit 61, and `esc` goes
-back to that.  Where the DTX's own sound is plugged in, `tab` switches jammer's
-off so they don't double.
+back to that.
 
 Cmd-Q does nothing, since `Q` is the jaw harp and right beside it: quit from
 the menu, or close the window.  A key held down is one strike.
@@ -1264,9 +1264,9 @@ Under them the menu lists what goes in and comes out of each jack in the mode
 it's in, leaving out the spares.  All of them are in VSL Mixer's README, under
 Modes.  The microphone is always in input 1, and the mandolin in 2, except in
 D: there it's in 3, a line input, and turned up 15dB to make up for it
-(measured on the M4; `RIG_MODES` in `rigmode.h`).  D also has no jack for the
-DTX's own sound, so changing to it switches the drum on if it's off.  The
-Keyboard starts on in all of them but F.  In B, C, E and F the venue runs mains
+(measured on the M4; `RIG_MODES` in `rigmode.h`).  The drums aren't in any: the DTX
+is only plugged in as MIDI, and jammer plays their sound.  The Keyboard starts
+on in all of them but F.  In B, C, E and F the venue runs mains
 but the fiddle still comes to our interface, for our monitors or to be
 recorded, so it needs a Y after its pedals, one side to the venue: the menu
 says "fiddle (Y to venue)".

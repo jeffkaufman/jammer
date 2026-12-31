@@ -5378,9 +5378,8 @@ static void test_keyboard() {
   full_reset();
 }
 
-// The rig's modes: in D jammer plays all the drums, so the drum starts on, on
-// the DTX500's 61; and which mode has the Keyboard on, and which jack is the
-// mandolin's.
+// The rig's modes: the drum on in all of them, on the DTX500's 61, which mode
+// has the Keyboard on, and which jack is the mandolin's.
 static void test_rig_modes() {
   bool (*had_keyboard)(void) = keyboard_starts_on_hook;
   keyboard_starts_on_hook = keys_own_output;
@@ -5409,21 +5408,18 @@ static void test_rig_modes() {
           "%s: %s isn't an interface VSL Mixer has", rig()->label,
           rig()->device ? rig()->device : "nothing");
   }
-  // Moving between modes, with no reset: the drum is only touched by going
-  // to D, which switches it on.
-  c->on[ENDPOINT_DRUM] = false;
-  atomic_store(&rig_mode, RIG_D);
-  start_rig_endpoints(true);
-  CHECK(c->on[ENDPOINT_DRUM] && c->on[ENDPOINT_KEYBOARD],
-        "going to D should switch the drum and the Keyboard on");
-  atomic_store(&rig_mode, RIG_F);
-  start_rig_endpoints(false);
-  CHECK(c->on[ENDPOINT_DRUM] && !c->on[ENDPOINT_KEYBOARD],
-        "going from D to F should switch only the Keyboard off");
-  atomic_store(&rig_mode, RIG_E);
-  start_rig_endpoints(false);
-  CHECK(c->on[ENDPOINT_DRUM] && c->on[ENDPOINT_KEYBOARD],
-        "going from F to E should leave the drum be");
+  // Moving between modes, with no reset, leaves the drum be.
+  for (int on = 0; on < 2; on++) {
+    c->on[ENDPOINT_DRUM] = on;
+    atomic_store(&rig_mode, RIG_D);
+    start_rig_endpoints();
+    CHECK(c->on[ENDPOINT_DRUM] == on && c->on[ENDPOINT_KEYBOARD],
+          "going to D should switch only the Keyboard on");
+    atomic_store(&rig_mode, RIG_F);
+    start_rig_endpoints();
+    CHECK(c->on[ENDPOINT_DRUM] == on && !c->on[ENDPOINT_KEYBOARD],
+          "going from D to F should switch only the Keyboard off");
+  }
   CHECK(!vsl_link_is_device("MacBook Pro Speakers") &&
         !vsl_link_is_device("Scarlett 2i2 USB"),
         "only the 1818 and the M4 are VSL Mixer's");

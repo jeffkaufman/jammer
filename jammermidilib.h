@@ -1469,15 +1469,11 @@ void clear_endpoint() {
 // playing its own sound out of its own jacks.
 static bool (*keyboard_starts_on_hook)(void) = NULL;
 
-// What's on after a reset, or when the rig's mode changes.  The drum, on the
-// DTX500's 61, if `drums`; otherwise it's left as it is.
-static void start_rig_endpoints(bool drums) {
+// What the rig's mode has on, after a reset or when the mode changes.
+static void start_rig_endpoints(void) {
   bool keyboard = keyboard_starts_on_hook && keyboard_starts_on_hook();
   if (!keyboard) endpoint_notes_off(ENDPOINT_KEYBOARD);
   c->on[ENDPOINT_KEYBOARD] = keyboard;
-  if (!drums) return;
-  c->on[ENDPOINT_DRUM] = true;
-  select_drum_kit(KIT_DTX_61);
 }
 
 void clear_configuration() {
@@ -1490,8 +1486,9 @@ void clear_configuration() {
   }
   // The Keyboard starts on, where it has an output of its own: it's the
   // piano, which is there to be played, as the mandolin is.  And so does the
-  // drum.  Nothing else does.
-  start_rig_endpoints(true);
+  // drum, which is all the drums there are.  Nothing else does.
+  start_rig_endpoints();
+  c->on[ENDPOINT_DRUM] = true;
   // The loop above leaves the selection on whatever it cleared last, so say
   // what we actually want to start on.
   c->selected_endpoint = ENDPOINT_DRUM;
