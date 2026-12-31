@@ -34,8 +34,9 @@ enum { RIG_NONE, RIG_A, RIG_B, RIG_C, RIG_D, RIG_E, RIG_F, N_RIG_MODES };
 // one side to the venue.
 //
 // D's mandolin is on one of the M4's line inputs, since the microphone and
-// the caller need both its preamps.  8 is 18dB, about what an instrument
-// input would have given it: a guess, not measured.
+// the caller need both its preamps.  5.7 is 15dB, which with the EQ VSL Mixer
+// has on it there makes it as loud as it was in input 2, going by the same
+// playing into both on 2026-12-30.  That's at one setting of input 2's gain.
 static const RigMode RIG_MODES[N_RIG_MODES] = {
   [RIG_NONE] = {"none", NULL, 1, 1, true, false},
   [RIG_A] = {"A: 1818, we run everything", "1818", 1, 1, true, false,
@@ -50,7 +51,7 @@ static const RigMode RIG_MODES[N_RIG_MODES] = {
              true, false,
              {"microphone", "mandolin", "fiddle (Y to venue)", "DTX"},
              {[1] = "keyboard", "percussion", "mandolin", "bass", "synths"}},
-  [RIG_D] = {"D: M4, we run everything (emergency)", "M4", 2, 8, true, true,
+  [RIG_D] = {"D: M4, we run everything (emergency)", "M4", 2, 5.7, true, true,
              {"microphone", "caller", "mandolin", "fiddle, from the pedals"},
              {"main left", "main right", "Jeff's monitor",
               "Cecilia's monitor"}},
