@@ -1208,15 +1208,15 @@ the link, and jammer keeps them: VSL Mixer's scenes don't.
 | F | M4: the venue runs everything, and the piano is the keyboard's own |
 
 Under them the menu lists what goes in and comes out of each jack in the mode
-it's in, leaving out the spares. All of them are in VSL Mixer's README, under
-Modes. The microphone is always in input 1, and the mandolin in 2, except in D:
-there it's in 3, a line input, and turned up 15dB to make up for it (measured
-on the M4; `RIG_MODES` in `rigmode.h`). D also has no jack for the DTX's own
-sound, so the drum starts on, on the Rim kit from fluidsynth's Standard set.
-The Keyboard starts on in all of them but F. In B and C the venue runs mains
-but the fiddle still comes to the 1818, for our monitors or to be recorded, so
-it needs a Y on its way, one side to the venue: the menu says "fiddle (Y to
-venue)".
+it's in, leaving out the spares.  All of them are in VSL Mixer's README, under
+Modes.  The microphone is always in input 1, and the mandolin in 2, except in
+D: there it's in 3, a line input, and turned up 15dB to make up for it
+(measured on the M4; `RIG_MODES` in `rigmode.h`).  D also has no jack for the
+DTX's own sound, so the drum starts on, on the Rim kit from fluidsynth's
+Standard set.  The Keyboard starts on in all of them but F.  In B, C, E and F
+the venue runs mains but the fiddle still comes to our interface, for our
+monitors or to be recorded, so it needs a Y after its pedals, one side to the
+venue: the menu says "fiddle (Y to venue)".
 
 VSL Mixer has to be running.  If there's anything on its board but a mode as
 it loads, jammer asks before replacing it, and the old one is kept there as

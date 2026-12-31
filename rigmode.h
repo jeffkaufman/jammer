@@ -29,9 +29,9 @@ typedef struct {
 
 enum { RIG_NONE, RIG_A, RIG_B, RIG_C, RIG_D, RIG_E, RIG_F, N_RIG_MODES };
 
-// Where the venue runs mains and the fiddle still comes here -- for our
-// monitors in B, to be recorded in C -- it has to be split on its way: a Y,
-// one side to the venue.
+// Where the venue runs mains the fiddle still comes here -- for our monitors
+// in B, to be recorded in C, E and F -- so it has to be split on its way: a Y
+// after its pedals, one side to the venue.
 //
 // D's mandolin is on one of the M4's line inputs, since the microphone and
 // the caller need both its preamps.  5.7 is 15dB, which with the EQ VSL Mixer
@@ -57,11 +57,11 @@ static const RigMode RIG_MODES[N_RIG_MODES] = {
               "Cecilia's monitor"}},
   [RIG_E] = {"E: M4, venue runs everything, piano from jammer", "M4", 1, 1,
              true, false,
-             {"microphone", "mandolin", "DTX"},
+             {"microphone", "mandolin", "DTX", "fiddle (Y to venue)"},
              {"keyboard", "percussion", "mandolin", "bass + synths"}},
   [RIG_F] = {"F: M4, venue runs everything, piano from the keyboard", "M4", 1,
              1, false, false,
-             {"microphone", "mandolin", "DTX"},
+             {"microphone", "mandolin", "DTX", "fiddle (Y to venue)"},
              {"percussion", "mandolin", "bass", "synths"}},
 };
 
