@@ -191,6 +191,10 @@ typedef struct {
   double mando_rec_seconds;
   unsigned mando_voices;
   int mando_voice[N_KEYS];  // MANDO_VOICES index each key has, or -1
+  // And the Wind.
+  bool wind_selected;
+  int wind_octave, wind_volume;
+  int wind_voice[N_KEYS];   // WIND_VOICES index each key has, or -1
   float mando_level;        // the input, peak, held like fx_level
   float mando_hz;           // what the tuner last heard, or 0
   uint64_t mando_heard_ns;  // and when
@@ -222,7 +226,11 @@ static void take_snapshot(Snapshot* s) {
     s->breath_voice[i] = breath_voice_on_key(&KEYS[i]);
     s->jawharp_voice[i] = jawharp_voice_on_key(&KEYS[i]);
     s->mando_voice[i] = mando_voice_on_key(&KEYS[i]);
+    s->wind_voice[i] = wind_voice_on_key(&KEYS[i]);
   }
+  s->wind_selected = wind_selected;
+  s->wind_octave = wind_octave;
+  s->wind_volume = wind_volume;
   int sel = c->selected_endpoint;
   s->selected_endpoint = sel;
   s->root_note = root_note;
@@ -672,6 +680,7 @@ static CGFloat text_width(NSString* s, NSFont* font) {
   // BREATH HARD, a voice key with no kit on it, is a modifier on the drum.
   bool drum_keys = snapshot.selected_endpoint == ENDPOINT_DRUM &&
                    !snapshot.whistle_selected && !snapshot.mando_selected &&
+                   !snapshot.wind_selected &&
                    key->drum_label && key->drum_lit == LIT_EP_FLAG;
   if (snapshot.breath_voice[i] >= 0 ||
       (drum_keys && key->drum_arg == FLAG_GRID_HAT)) {
@@ -687,6 +696,7 @@ static CGFloat text_width(NSString* s, NSFont* font) {
   bool blank_on_drum = snapshot.selected_endpoint == ENDPOINT_DRUM &&
                        !snapshot.whistle_selected &&
                        !snapshot.mando_selected &&
+                       !snapshot.wind_selected &&
                        key->drum_label && key->drum_label[0] == '\0';
   bool unbound = (key->label == NULL) || blank_on_drum || snapshot.dead[i];
   bool selected = snapshot.selected[i];
@@ -799,15 +809,20 @@ static CGFloat text_width(NSString* s, NSFont* font) {
     label = MANDO_VOICES[snapshot.mando_voice[i]].label;
     shortname = NULL;
   }
+  // And the Wind's.
+  if (snapshot.wind_voice[i] >= 0) {
+    label = WIND_VOICES[snapshot.wind_voice[i]].label;
+    shortname = NULL;
+  }
   NSString* text = @(label);  // embedded \n in the table splits lines
 
   // Keys that carry a running value show it instead of a static label -- the
   // whistle's own when it is what they are moving.
   int octave_delta = snapshot.whistle_selected ? snapshot.whistle_octave
-                                               : snapshot.octave_delta;
+    : snapshot.wind_selected ? snapshot.wind_octave : snapshot.octave_delta;
   int volume_delta = snapshot.whistle_selected
     ? snapshot.whistle_volume - WHISTLE_VOLUME_DEFAULT
-    : snapshot.volume_delta;
+    : snapshot.wind_selected ? snapshot.wind_volume : snapshot.volume_delta;
   if (key->lit == LIT_OCTAVE && octave_delta != 0) {
     text = [NSString stringWithFormat:@"OCT\n%+d", octave_delta];
   } else if (key->lit == LIT_VOLUME && volume_delta != 0) {
@@ -3306,6 +3321,7 @@ static void install_audio_hooks(void) {
   feet_hook = feet_hit;
   keyboard_starts_on_hook = keys_own_output;
   breath_hook = breath_set;
+  wind_hook = wind_set;
   breath_gain_hook = breath_gain_set;
   kit_gain_hook = kit_gain_set;
   music_hook = music_set;

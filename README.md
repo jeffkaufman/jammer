@@ -56,6 +56,8 @@ the physical keyboard in the middle, and what it actually does underneath:
   mode.
 * **`1`** (pink) is the whistle bass, which is its own synthesis engine rather
   than a fluidsynth channel -- see [The whistle bass](#the-whistle-bass).
+* **`5`** (pink) is the Wind, a wind instrument the breath controller blows,
+  and like the whistle its own synthesis -- see [The Wind](#the-wind).
 * **Left `option`** (pink, `M`) is the mandolin, on the audio device's second
   input -- see [The mandolin](#the-mandolin).
 
@@ -110,6 +112,7 @@ endpoint instead of switching it.
 | `1` | WH | [the whistle bass](#the-whistle-bass) |
 | `2` `3` | FB2 FB3 | Bounce Bass and Skip Bass, [the extra foot basses](#the-extra-foot-basses) |
 | `4` | SB | [Sweep Bass](#sweep-bass), the breath sweep |
+| `5` | W | [the Wind](#the-wind): a wind instrument on the piano's upper keys, blown |
 | `6` | DI | [Dig In](#dig-in): the selected endpoint only when you play hard |
 | `7` | K | [the Keyboard](#the-keyboard): the piano's own sound |
 | `8` `9` | Db2 Dc2 | Pad Bass and Pad Chord, a second pair of [drones](#the-drones-pads) |
@@ -481,7 +484,8 @@ and lets it back in as you stop.  Not the whistle, which isn't fluidsynth's.
 (There were two more, Sweep Treble on `6` and Sweep Peak on `7`, until Dig In
 and the Keyboard wanted the keys.)
 
-(Kick Duck, on `5`, ducked everything on each kick; it's gone.)
+(Kick Duck, on `5`, ducked everything on each kick; it's gone, and the key
+is [the Wind](#the-wind)'s.)
 
 ### Builds and drops
 
@@ -664,6 +668,79 @@ copies of its sounds for personal use only.  Jammer looks for them beside
 FluidR3, then in `~/code/jammer`, or at `$JAMMER_P85_SOUNDFONT` and
 `$JAMMER_P85_GP2_SOUNDFONT`; without them `N` plays FluidR3's E.Piano and `M`
 its Grand Piano.
+
+### The Wind
+
+`5` (pink) is the Wind: a wind instrument, played the way one is.  While
+it's on, the piano's keys from D3 up are its fingers and nothing else's --
+Flex, Upper, Overlay and the Keyboard don't hear them -- and the breath
+controller is its breath and nothing else's: Flex, the jaw harp, Sweep Bass,
+the Breath Gate, the drum's breath fill and breath hard, and the mandolin's
+Breath FX are all told nobody's blowing, until it's off again.  The keys
+under D3 go on choosing the bass, and playing whatever plays them.
+
+* **The breath** is how loud it is, and how bright, all the way: no breath,
+  no sound, whatever's held.  The tone starts just above nothing, is at pp a
+  sixth of the way up, at mf a bit past half and at ff with all of it
+  (`WIND_SPEAK`, `WIND_PP` and `WIND_MF` in `wind.h`).
+* **One note at a time**: the newest key down.  Let it go with another still
+  held and it falls back to that one, so a trill is one finger held and one
+  moving.
+* **A key struck with another held is slurred**: the pitch moves, the tone
+  doesn't stop.  **A key struck from nothing is tongued**, the harder the
+  strike the quicker and the more of a puff, and letting every key go stops
+  the note as a tongue does, breath or no breath.  So a phrase can be
+  articulated with the fingers, the breath, or both.
+* **A hard strike is an accent**: from a bit over a medium strike up, the
+  note starts louder and brighter than its breath, up to 2dB and most of
+  half a dynamic, for a twentieth of a second (`WIND_ACCENT_*`).
+
+Shift-`5` selects it, as toggling it does, and then:
+
+| key | voice | |
+|---|---|---|
+| `A` | Clarinet | where it starts |
+| `S` | Flute | with vibrato |
+| `D` | Alto Sax | with some |
+| `F` | Soprano Sax | with some |
+| `G` | Trumpet | with a little |
+| `H` | Oboe | with some |
+| `Z` | Bass Clarinet | an octave down |
+| `X` | Bassoon | an octave down, a little vibrato |
+| `C` | Horn | |
+| `V` | Trombone | an octave down, a little vibrato |
+| `B` | Bass Trombone | an octave down |
+| `N` | Tuba | two octaves down |
+| `M` | Alto Flute | with vibrato |
+
+`]` and `\` are its octave, on top of the voice's own, which is there to put
+the instrument's range under the keys; `-` and `=` its volume, 2dB a step.
+Past the ends of an instrument's range it carries on with the spectrum of
+its last note, which is a bigger or smaller one of it more than a higher or
+lower note.  Vibrato comes in once a note has been held a quarter of a
+second, as a player's does, and there's less of it on a quiet note.
+
+It's on the synths' stem, as a source of its own, Wind, with a trim.
+
+**How it's made.**  Not samples, and not a model of a bore and a reed, but
+the instrument measured: `wind-tables.py` takes the University of Iowa's
+[Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html), each
+instrument in an anechoic chamber, every note at pp, mf and ff, and finds
+how strong each harmonic of each is, and `wind.h` plays those harmonics, each
+as strong as the table says for the breath as it is right now -- between the
+three dynamics, and from pp on down to nothing.  So a crescendo is what it is
+on the instrument, the harmonics coming in one after another, rather than
+one recording turned up.  On top of that `wind.h` has what moves: tonguing,
+accents and slurs, the air's noise, vibrato, the pitch's and the harmonics'
+small wander, and going a little sharp when it's quiet.  The tables,
+`wind-voices.h`, are checked in; `python3 wind-tables.py` makes them again,
+fetching the recordings (530MB, into `samples/iowa-mis`) if they aren't
+there.  It needs numpy and soundfile.  Iowa's recordings "may be downloaded
+and used for any projects, without restrictions", so unlike the rest of
+`samples/` what's made from them can be in git and in Jammer.app.
+
+Another instrument is another table: recordings of anything else -- each
+note, held steady, quiet, medium and loud, at one gain -- would do as well.
 
 ### The whistle bass
 
@@ -1412,7 +1489,8 @@ buffering if it isn't.
 
 The musical logic is `jammermidilib.h`; `macapi.h` is the synth, the mix and
 the audio devices, with the Mac's own sounds in files of their own
-(`sweeps.h`, `breathperc.h`, `feet.h`, `builds.h`); `jammer-mac.m` is the
+(`sweeps.h`, `breathperc.h`, `feet.h`, `builds.h`, `wind.h`);
+`jammer-mac.m` is the
 window, the menus and the devices' comings and goings; and the whistle, the
 mandolin, speech and the rest have a header each, named in their sections
 above.

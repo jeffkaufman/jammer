@@ -105,12 +105,14 @@ static bool whistle_key(const Key* key, bool selecting) {
   if (key->lit == LIT_WHISTLE_ON) {
     if (!selecting) whistle_toggle();
     whistle_select();
+    wind_selected = false;
     return true;
   }
 
   // An endpoint's toggle key, shifted or not, selects that endpoint, which is
   // how you get back out of the whistle.  Let it through to do its own work.
-  if (key->group == GROUP_TOGGLE) {
+  // The Wind's likewise.
+  if (key->group == GROUP_TOGGLE || key->lit == LIT_WIND_ON) {
     whistle_selected = false;
     return false;
   }
@@ -150,9 +152,10 @@ static bool whistle_key(const Key* key, bool selecting) {
 // selected.
 // ---------------------------------------------------------------------------
 
-// Whether the whistle or the mandolin has the keys, rather than an endpoint.
+// Whether the whistle, the mandolin or the Wind has the keys, rather than an
+// endpoint.
 static bool instrument_selected(void) {
-  return whistle_selected || mando_selected;
+  return whistle_selected || mando_selected || wind_selected;
 }
 
 // The mandolin's voice on this key right now, or -1.  Caller must hold the
@@ -178,11 +181,13 @@ static bool mando_key(const Key* key, bool selecting) {
     if (!selecting) mando_toggle();
     mando_selected = true;
     whistle_selected = false;
+    wind_selected = false;
     return true;
   }
-  // Anything else that selects -- the whistle, or an endpoint -- takes the
-  // keys back, and does its own work.
-  if (key->lit == LIT_WHISTLE_ON || key->group == GROUP_TOGGLE) {
+  // Anything else that selects -- the whistle, the Wind, or an endpoint --
+  // takes the keys back, and does its own work.
+  if (key->lit == LIT_WHISTLE_ON || key->lit == LIT_WIND_ON ||
+      key->group == GROUP_TOGGLE) {
     mando_selected = false;
     return false;
   }
@@ -193,6 +198,61 @@ static bool mando_key(const Key* key, bool selecting) {
   }
   if (key->group == GROUP_VOICE || key->group == GROUP_MODIFIER) {
     mando_set_voice(mando_voice_on_key(key));
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// The Wind
+//
+// And again for the Wind (jammermidilib.h, wind.h): selected, the voice keys
+// are its voices, one at a time, ] and \\ its octave and - and = its volume,
+// and every other per-endpoint key is swallowed.
+// ---------------------------------------------------------------------------
+
+// The Wind's voice on this key right now, or -1.  Caller must hold the lock.
+static int wind_voice_on_key(const Key* key) {
+  if (!wind_selected || !key->label || key->group != GROUP_VOICE) return -1;
+  return wind_voice_for_note(key->note);
+}
+
+static bool wind_key_is_dead(const Key* key) {
+  if (!wind_selected || !key->label) return false;
+  if (key->group == GROUP_VOICE) return wind_voice_on_key(key) < 0;
+  if (key->group == GROUP_MODIFIER) {
+    return key->lit != LIT_OCTAVE && key->lit != LIT_VOLUME;
+  }
+  return false;
+}
+
+// Handle a key press if the Wind owns it, and say whether it did.  Caller
+// must hold the lock.
+static bool wind_key(const Key* key, bool selecting) {
+  if (key->lit == LIT_WIND_ON) {
+    if (!selecting) toggle_wind();
+    wind_selected = true;
+    whistle_selected = false;
+    mando_selected = false;
+    return true;
+  }
+  if (key->lit == LIT_WHISTLE_ON || key->lit == LIT_MANDO_ON ||
+      key->group == GROUP_TOGGLE) {
+    wind_selected = false;
+    return false;
+  }
+  if (!wind_selected) return false;
+  if (key->group == GROUP_VOICE) {
+    wind_set_voice(wind_voice_on_key(key));
+    return true;
+  }
+  if (key->group == GROUP_MODIFIER) {
+    switch (key->note) {
+    case ']':  wind_bump_octave(1);  break;
+    case '\\': wind_bump_octave(-1); break;
+    case '-':  wind_bump_volume(-1); break;
+    case '=':  wind_bump_volume(1);  break;
+    }
     return true;
   }
   return false;
@@ -336,6 +396,7 @@ static bool endpoint_key_is_dead(const Key* key) {
 // Any reason for a key to draw dead right now.  Caller must hold the lock.
 static bool key_is_dead(const Key* key) {
   return whistle_key_is_dead(key) || mando_key_is_dead(key) ||
+    wind_key_is_dead(key) ||
     drone_key_is_dead(key) || jawharp_key_is_dead(key) ||
     keyboard_key_is_dead(key) || endpoint_key_is_dead(key);
 }
@@ -354,7 +415,12 @@ static void strike_key_locked(const Key* key, bool selecting) {
   // The mandolin and the whistle get first refusal: while one is selected
   // the voice keys, and the rest it uses, are its, and their own on/off keys
   // never reach handle_keypad at all.
-  if (!mando_key(key, selecting) && !whistle_key(key, selecting)) {
+  // Each is asked, whichever takes it: a key that selects one is how the
+  // others find out they've lost the keys.
+  bool mando = mando_key(key, selecting);
+  bool whistle = !mando && whistle_key(key, selecting);
+  bool wind = !mando && !whistle && wind_key(key, selecting);
+  if (!mando && !whistle && !wind) {
     // A reset is a reset.  The whistle's setup knobs are left alone -- see
     // whistle_reset.
     if (note == ESCAPE) {
@@ -383,6 +449,8 @@ static const char* key_current_label(const Key* key) {
   if (key_is_dead(key)) return NULL;
   int mando = mando_voice_on_key(key);
   if (mando >= 0) return MANDO_VOICES[mando].label;
+  int wind = wind_voice_on_key(key);
+  if (wind >= 0) return WIND_VOICES[wind].label;
   // The whistle first: while it's selected the voice keys are its, whatever
   // endpoint was selected before it.
   if (whistle_selected && key->group == GROUP_VOICE) {
@@ -440,6 +508,14 @@ SPOKEN_ALIASES[] = {
   {"FRAYG", "freygish"},
   {"FM", "frequency modulator", true},
   {"Arpeg\ngiator", "arpeggiator"},
+  // The Wind's voices.
+  {"Clari\nnet", "clarinet", true},
+  {"Trum\npet", "trumpet", true},
+  {"Bas\nsoon", "bassoon", true},
+  {"Trom\nbone", "trombone", true},
+  {"Bass\nTromb", "bass trombone", true},
+  {"Bass\nClar", "bass clarinet", true},
+  {"Sop\nSax", "soprano sax", true},
   {"Over\nlay", "overlay"},
   {"DOUB\nLED", "doubled"},
   {"SHORT\nER", "shorter"},
@@ -550,6 +626,9 @@ static int all_spoken_phrases(char (*out)[48], int max) {
   for (int v = 0; v < N_MANDO_VOICES; v++) {
     n = add_spoken_phrases(MANDO_VOICES[v].label, out, n, max);
   }
+  for (int v = 0; v < N_WIND_VOICES; v++) {
+    n = add_spoken_phrases(WIND_VOICES[v].label, out, n, max);
+  }
   return n;
 }
 
@@ -581,7 +660,7 @@ static int key_spoken_names(char (*names)[SW_NAME_MAX], int* keys, int max) {
 // where it would add one.
 static bool key_selects(const Key* key) {
   return key->select_note || key->lit == LIT_WHISTLE_ON ||
-    key->lit == LIT_MANDO_ON;
+    key->lit == LIT_MANDO_ON || key->lit == LIT_WIND_ON;
 }
 
 // ---------------------------------------------------------------------------
@@ -595,6 +674,18 @@ static bool key_is_lit(const Key* key) {
 
   if (key->lit == LIT_WHISTLE_ON) return whistle_on;
   if (key->lit == LIT_MANDO_ON) return mando_on;
+  if (key->lit == LIT_WIND_ON) return wind_on;
+
+  if (wind_selected) {
+    if (key->group == GROUP_VOICE) {
+      return wind_voice_on_key(key) == wind_voice;
+    }
+    if (key->group == GROUP_MODIFIER) {
+      if (key->lit == LIT_OCTAVE) return wind_octave * key->arg > 0;
+      if (key->lit == LIT_VOLUME) return wind_volume * key->arg > 0;
+      return false;
+    }
+  }
 
   if (mando_selected) {
     if (key->note == F2) return mando_talkbox;
@@ -671,6 +762,7 @@ static bool key_is_lit(const Key* key) {
   case LIT_VOLUME:      return c->volume_deltas[sel] * arg > 0;
   case LIT_WHISTLE_ON:  // handled above, before the whistle override
   case LIT_MANDO_ON:
+  case LIT_WIND_ON:
   case LIT_NEVER:       break;
   }
   return false;
@@ -683,6 +775,7 @@ static bool key_is_lit(const Key* key) {
 static bool key_is_selected_endpoint(const Key* key) {
   if (key->lit == LIT_WHISTLE_ON) return whistle_selected;
   if (key->lit == LIT_MANDO_ON) return mando_selected;
+  if (key->lit == LIT_WIND_ON) return wind_selected;
   return !instrument_selected() && key->lit == LIT_EP_ON && key->label &&
     key->arg == c->selected_endpoint;
 }

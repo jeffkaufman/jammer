@@ -30,6 +30,7 @@ typedef enum {
   LIT_VOLUME,       // volume_deltas[selected] is nonzero, sign matches arg
   LIT_WHISTLE_ON,   // the whistle bass is switched on
   LIT_MANDO_ON,     // the mandolin is switched on
+  LIT_WIND_ON,      // the Wind is switched on
 } LitKind;
 
 // Per-endpoint flags in struct Configuration.
@@ -56,8 +57,8 @@ typedef enum {
   GROUP_VOICE,     // pick the instrument for the selected endpoint
   GROUP_MODIFIER,  // per-endpoint behaviour flags
   GROUP_GLOBAL,    // whole-rig settings
-  GROUP_WHISTLE,   // the whistle bass and the mandolin, which aren't
-                   // fluidsynth's
+  GROUP_WHISTLE,   // the whistle bass, the Wind and the mandolin, which
+                   // aren't fluidsynth's
 } KeyGroup;
 
 typedef struct {
@@ -147,8 +148,12 @@ static const Key KEYS[] = {
   // can't start with another.
   {kVK_ANSI_4, BASS_SWEEP, 0, "4", "SB", "SWEEP\nBASS", GROUP_GLOBAL,
    LIT_GLOBAL_FLAG, GLOBAL_BASS_SWEEP, NOLABEL, 1, 4, 1},
-  // Kick Duck's, once.
-  {-1, 0, 0, "5", FILLER, 1, 5, 1},
+  // The Wind (wind.h): a wind instrument on the piano's upper keys, blown
+  // with the breath controller.  Its own sound, like the whistle's, and
+  // like it sends nothing to handle_keypad; shift selects it.  (Kick Duck's
+  // key, once.)
+  {kVK_ANSI_5, 0, 0, "5", "W", "Wind", GROUP_WHISTLE, LIT_WIND_ON, 0,
+   NOLABEL, 1, 5, 1},
   // The selected endpoint only when you play hard (dig_in_level).  Not "fade
   // in", which misheard as "fade out" would take the whole rig away.
   {kVK_ANSI_6, DIG_IN, 0, "6", "DI", "DIG\nIN", GROUP_MODIFIER,

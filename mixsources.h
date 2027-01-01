@@ -44,6 +44,7 @@ enum {
   MIX_BREATH_PERC,     // the Breath Gate's: its scrapers, Brushes, Tamb
                        // Shake and Noise Riser
   MIX_FEET,
+  MIX_WIND,            // the Wind (wind.h)
   MIX_DRONES,          // a group: the drones and the pads
   N_SOURCES
 };
@@ -57,7 +58,7 @@ static const char* const SOURCE_NAMES[N_SOURCES] = {
   "Pad Bass", "Pad Chord", "Breath Gate", "Keyboard",
   "Grid Hat", "Whistle Bass", "Whistle", "Vocal FX",
   "Mandolin", "Mandolin Voices", "Talkbox", "Mandolin Talkbox",
-  "Breath Percussion", "Feet", "Drones",
+  "Breath Percussion", "Feet", "Wind", "Drones",
 };
 
 // The stem of a source that isn't shown or trimmed, since it plays nothing.

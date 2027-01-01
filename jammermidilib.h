@@ -62,6 +62,8 @@
 
 #define NS_PER_SEC 1000000000LL
 
+#include "wind-voices.h"  // the Wind's voices: their names and octaves
+
 #define N_NOTE_DIVISIONS 72
 #define N_SUBBEATS (N_NOTE_DIVISIONS)
 
@@ -89,7 +91,8 @@
 // And Sweep Bass on 4, DIG IN on 6, the Keyboard on 7 and the Breath Gate
 // on `, toggled and selected, in the gaps: 97 is where F0 would be, and
 // there's no F0, and the punctuation isn't otherwise used.  (125 was Kick
-// Duck's, on 5.)
+// Duck's, on 5, which is the Wind's now and sends nothing here: keypad.h's
+// wind_key.)
 #define BASS_SWEEP (123)
 #define DIG_IN (124)
 #define KEY_KEYBOARD (97)
@@ -768,6 +771,110 @@ static int dcn_velocity(int vel) {
   return v > MIDI_MAX ? MIDI_MAX : v;
 }
 bool jig_time;
+// The Wind (wind.h): a wind instrument, on 5.  While it's on the piano's
+// keys from WIND_KEY_LO up are its fingers and nothing else's -- not Flex's,
+// Upper's, Overlay's or the Keyboard's -- one note at a time; and the breath
+// is its breath and nothing else's: everything else the breath plays or
+// shapes is told there's none (set_breath).  The keys under WIND_KEY_LO go
+// on choosing the bass.  The sound is the Mac's audio's, through wind_hook:
+// whether it's on, its voice, the note to sound or -1, how hard its key was
+// struck, the breath, and its level.
+//
+// It's selected like the whistle and the mandolin (keypad.h), and then the
+// voice keys are WIND_VOICES (wind-voices.h), in their order, ] and \ its
+// octave and - and = its volume.
+bool wind_on;
+bool wind_selected;
+int wind_voice;
+int wind_octave;   // on top of the voice's own
+int wind_volume;   // steps of WIND_VOLUME_STEP_DB from where it starts
+#define WIND_OCTAVE_MAX 3
+#define WIND_VOLUME_MAX 4
+#define WIND_VOLUME_MIN (-8)
+#define WIND_VOLUME_STEP_DB 2.0
+// Where the piano's bass stops (handle_piano), which is also the bottom of
+// a clarinet, D3.
+#define WIND_KEY_LO 50
+// The voice keys, in WIND_VOICES' order.
+static const char WIND_VOICE_KEYS[] = "ASDFGHZXCVBNM";
+_Static_assert(sizeof(WIND_VOICE_KEYS) - 1 == N_WIND_VOICES,
+               "a key for each of the Wind's voices");
+static int wind_voice_for_note(int note) {
+  for (int i = 0; i < N_WIND_VOICES; i++) {
+    if (WIND_VOICE_KEYS[i] == note) return i;
+  }
+  return -1;
+}
+// The keys that are down, oldest first: the newest sounds, and letting it
+// go falls back to the one before, which is how a trill is played.
+#define WIND_HELD_MAX 16
+int wind_held[WIND_HELD_MAX];
+int wind_held_velocity[WIND_HELD_MAX];
+int n_wind_held;
+// The breath controller as it is, whoever it's blowing: `breath`, below, is
+// what everything but the Wind hears of it.
+int breath_raw;
+static void (*wind_hook)(bool on, int voice, int note, int velocity,
+                         int breath, double gain) = NULL;
+
+static void update_wind(void) {
+  if (!wind_hook) return;
+  double gain = pow(10, wind_volume * WIND_VOLUME_STEP_DB / 20);
+  int note = -1, velocity = 0;
+  if (wind_on && n_wind_held) {
+    note = wind_held[n_wind_held - 1] +
+      12 * (WIND_VOICES[wind_voice].octave + wind_octave);
+    velocity = wind_held_velocity[n_wind_held - 1];
+    if (note < 0 || note > MIDI_MAX) note = -1;
+  }
+  wind_hook(wind_on, wind_voice, note, velocity, breath_raw, gain);
+}
+
+static void wind_key_played(unsigned int mode, int note, int velocity) {
+  int at = 0;
+  while (at < n_wind_held && wind_held[at] != note) at++;
+  if (at < n_wind_held) {
+    n_wind_held--;
+    for (int i = at; i < n_wind_held; i++) {
+      wind_held[i] = wind_held[i + 1];
+      wind_held_velocity[i] = wind_held_velocity[i + 1];
+    }
+  }
+  if (mode == MIDI_ON) {
+    if (n_wind_held == WIND_HELD_MAX) {
+      n_wind_held--;
+      for (int i = 0; i < n_wind_held; i++) {
+        wind_held[i] = wind_held[i + 1];
+        wind_held_velocity[i] = wind_held_velocity[i + 1];
+      }
+    }
+    wind_held[n_wind_held] = note;
+    wind_held_velocity[n_wind_held] = velocity;
+    n_wind_held++;
+  }
+  update_wind();
+}
+
+static void wind_set_voice(int voice) {
+  if (voice < 0 || voice >= N_WIND_VOICES) return;
+  wind_voice = voice;
+  update_wind();
+}
+
+static void wind_bump_octave(int by) {
+  int octave = wind_octave + by;
+  if (octave < -WIND_OCTAVE_MAX || octave > WIND_OCTAVE_MAX) return;
+  wind_octave = octave;
+  update_wind();
+}
+
+static void wind_bump_volume(int by) {
+  int volume = wind_volume + by;
+  if (volume < WIND_VOLUME_MIN || volume > WIND_VOLUME_MAX) return;
+  wind_volume = volume;
+  update_wind();
+}
+
 // Whether the breath sweep is on, BREATH_FX_SWEEP_BASS (common.h): the harder
 // you blow, the more 4 takes the bass out of everything fluidsynth plays; not
 // blowing, it leaves it as it was.  update_breath_fx adds the Breath Gate's
@@ -1534,6 +1641,14 @@ void clear_status() {
   next_duck_peak_ns = 0;
 
   jig_time = false;
+  if (wind_on) breath = breath_raw;  // the breath is everyone's again
+  wind_on = false;
+  wind_selected = false;
+  wind_voice = 0;
+  wind_octave = 0;
+  wind_volume = 0;
+  n_wind_held = 0;
+  update_wind();
   breath_fx = 0;
   update_breath_fx();
   allow_all_drums_downbeat = false;
@@ -2704,6 +2819,12 @@ void handle_piano(unsigned int mode, unsigned int note_in, unsigned int val) {
     }
   }
 
+  // The Wind's keys are the Wind's alone.
+  if (wind_on && note_in >= WIND_KEY_LO) {
+    wind_key_played(mode, note_in, val);
+    return;
+  }
+
   if (c->on[ENDPOINT_FLEX]) {
     piano_to_endpoint(mode, note_in, val, MIDI_MAX, ENDPOINT_FLEX);
   }
@@ -2723,6 +2844,28 @@ void handle_piano(unsigned int mode, unsigned int note_in, unsigned int val) {
     piano_to_endpoint(mode, note_in, val, c->vel[ENDPOINT_KEYBOARD] ? val : 75,
                       ENDPOINT_KEYBOARD);
   }
+}
+
+// The Wind on or off.  Coming on, it takes its keys from whatever had them:
+// any that are down stop sounding there.  They don't start on the Wind, and
+// going off, the ones that are down don't start anywhere else: a key plays
+// what it was struck as.  And it takes the breath, and gives it back.
+void set_breath(int val);
+void toggle_wind(void) {
+  wind_on = !wind_on;
+  n_wind_held = 0;
+  if (wind_on) {
+    static const int theirs[] = {ENDPOINT_FLEX, ENDPOINT_HI,
+                                 ENDPOINT_OVERLAY, ENDPOINT_KEYBOARD};
+    for (int note = WIND_KEY_LO; note <= MIDI_MAX; note++) {
+      if (!piano_notes[note]) continue;
+      for (int i = 0; i < 4; i++) {
+        if (c->on[theirs[i]]) psend_midi(MIDI_OFF, note, 0, theirs[i]);
+      }
+    }
+  }
+  if (breath_heard) set_breath(wind_on ? 0 : breath_raw);
+  update_wind();
 }
 
 void full_reset() {
@@ -3272,12 +3415,18 @@ void handle_cc(unsigned int cc, unsigned int val) {
     return;
   }
 
-  //printf("V %d %.0f%%\n", val,
-  //       100.0 * (now() - last_downbeat_ns) / 
-  //       (next_downbeat_ns - last_downbeat_ns));
-  
-  breath = val;
+  // The Wind's, while it's on, and then nobody else's.
+  breath_raw = val;
   breath_heard = true;
+  update_wind();
+  if (wind_on) val = 0;
+  if (wind_on && breath == 0) return;
+  set_breath(val);
+}
+
+// The breath, for everything it plays or shapes but the Wind.
+void set_breath(int val) {
+  breath = val;
   update_breath_fx();
 
   // pass other control change to all synths that care about it:

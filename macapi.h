@@ -215,6 +215,28 @@ static void breath_set(int breath, unsigned fx) {
   atomic_store_explicit(&audio_breath_fx, fx, memory_order_relaxed);
 }
 
+// The Wind, from jammermidilib.h's wind_hook, under jammer's lock: whether
+// it's on, its voice, its note or -1 and how hard that was struck, its
+// breath, which while it's on is nobody else's, and its -/+.  play_wind,
+// below, is the audio thread's.
+static _Atomic bool audio_wind_on;
+static _Atomic int audio_wind_voice;
+static _Atomic int audio_wind_note = -1;
+static _Atomic int audio_wind_velocity;
+static _Atomic int audio_wind_breath;
+static _Atomic float audio_wind_gain = 1.0f;
+
+static void wind_set(bool on, int voice, int note, int velocity, int breath,
+                     double gain) {
+  atomic_store_explicit(&audio_wind_voice, voice, memory_order_relaxed);
+  atomic_store_explicit(&audio_wind_velocity, velocity,
+                        memory_order_relaxed);
+  atomic_store_explicit(&audio_wind_breath, breath, memory_order_relaxed);
+  atomic_store_explicit(&audio_wind_gain, (float)gain, memory_order_relaxed);
+  atomic_store_explicit(&audio_wind_note, note, memory_order_relaxed);
+  atomic_store_explicit(&audio_wind_on, on, memory_order_relaxed);
+}
+
 // ---------------------------------------------------------------------------
 // The music
 //
@@ -600,6 +622,43 @@ static void play_breath_instruments(float** buses, int len,
   if (drum_on_stem) source_meter(MIX_FEET, feet_peak);
 }
 
+#include "wind.h"         // the Wind: wind instruments the breath blows
+
+// The Wind's level on the synths' stem, over wind.h's own.  Set by ear:
+// 9dB over where it started, which had it played at full breath all the
+// time.  A brass voice's peaks at ff are over full scale at this, and the
+// stem's limiter's.
+#define WIND_MIX_LEVEL 1.41
+
+// The Wind, onto the synths' stem.  No breath, no sound, whatever's held.
+static void play_wind(float** buses, int len, double sample_rate) {
+  static Wind wind;
+  static float buf[BREATH_CHUNK];
+  static float gain_now = 1;
+  bool on = atomic_load_explicit(&audio_wind_on, memory_order_relaxed);
+  int note = on
+    ? atomic_load_explicit(&audio_wind_note, memory_order_relaxed) : -1;
+  int velocity =
+    atomic_load_explicit(&audio_wind_velocity, memory_order_relaxed);
+  int voice = atomic_load_explicit(&audio_wind_voice, memory_order_relaxed);
+  double blown = breath_blown(
+    atomic_load_explicit(&audio_wind_breath, memory_order_relaxed));
+  float gain = atomic_load_explicit(&audio_wind_gain, memory_order_relaxed);
+  float trim = source_gain(MIX_WIND);
+  float peak = 0;
+  for (int done = 0; done < len; done += BREATH_CHUNK) {
+    int n = len - done < BREATH_CHUNK ? len - done : BREATH_CHUNK;
+    wind_render(&wind, buf, n, sample_rate, voice, blown, note, velocity);
+    for (int i = 0; i < n; i++) {
+      gain_now += 0.002f * (gain - gain_now);
+      float y = WIND_MIX_LEVEL * gain_now * buf[i];
+      if (fabsf(y) > peak) peak = fabsf(y);
+      buses[BUS_SYNTHS][done + i] += y * trim;
+    }
+  }
+  source_meter(MIX_WIND, peak);
+}
+
 // A limiter for each output, so nothing on it -- the mandolin's Drive or
 // Boost, a volume turned up, everything hit at once -- ever clips.  Quiet
 // enough and it does nothing; over OUT_LIMIT it comes down right away, on
@@ -693,6 +752,7 @@ static int jammer_audio_render(void* data, int len, int nfx, float** fx,
     atomic_load_explicit(&audio_breath, memory_order_relaxed)));
   apply_sweeps(buses, N_BUSES, len, synth_sample_rate);
   play_breath_instruments(buses, len, synth_sample_rate);
+  play_wind(buses, len, synth_sample_rate);
   if (audio_mix_hook) {
     audio_mix_hook(buses, N_STEMS, len, synth_sample_rate);
   }

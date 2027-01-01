@@ -96,7 +96,8 @@ static void test_layout_is_sane() {
     // The whistle and the mandolin aren't fluidsynth channels and don't go
     // through handle_keypad, so their keys deliberately send nothing.
     bool whistle_key_entry = (k->lit == LIT_WHISTLE_ON ||
-                              k->lit == LIT_MANDO_ON);
+                              k->lit == LIT_MANDO_ON ||
+                              k->lit == LIT_WIND_ON);
     CHECK(whistle_key_entry || k->note != 0,
           "bound key %s sends nothing", k->cap);
     CHECK(!whistle_key_entry || k->note == 0,
@@ -2902,9 +2903,10 @@ static void test_speech_dictionary() {
   static char known[1024][SW_NAME_MAX];
   int n_known = 0;
   select_drum_kit(KIT_RIM);  // a kit the pattern's keys do something on
-  for (int state = 0; state < 9; state++) {
+  for (int state = 0; state < 10; state++) {
     whistle_reset();
     mando_reset();
+    wind_selected = state == 9;
     c->selected_endpoint = state == 1 ? ENDPOINT_DRUM :
                            state == 2 ? ENDPOINT_DRONE_BASS :
                            state == 4 ? ENDPOINT_BREATH :
@@ -5941,6 +5943,203 @@ static void test_extra_voices_in_the_mix() {
   full_reset();
 }
 
+// The Wind: while it's on, the piano's upper keys are its and nobody
+// else's, one note at a time, and the breath is its and nobody else's.
+static bool wind_was_on;
+static int wind_voice_was, wind_note_was, wind_velocity_was, wind_breath_was;
+static double wind_gain_was;
+static void record_wind(bool on, int voice, int note, int velocity,
+                        int breath, double gain) {
+  wind_was_on = on;
+  wind_voice_was = voice;
+  wind_note_was = note;
+  wind_velocity_was = velocity;
+  wind_breath_was = breath;
+  wind_gain_was = gain;
+}
+
+// The level, and the fundamental by counting the upward zero crossings,
+// of a second of the Wind on `note`, blown this hard, after it's settled.
+static double wind_played(int voice, int note, double blown, int velocity,
+                          double* hz, double* start_peak) {
+  static float buf[44100];
+  Wind w = {0};
+  wind_render(&w, buf, 22050, 44100, voice, blown, note, velocity);
+  if (start_peak) {
+    *start_peak = 0;
+    for (int i = 0; i < 4410; i++) {
+      if (fabsf(buf[i]) > *start_peak) *start_peak = fabsf(buf[i]);
+    }
+  }
+  wind_render(&w, buf, 44100, 44100, voice, blown, note, velocity);
+  double sum = 0;
+  int crossings = 0;
+  // Smoothed, so it's the fundamental's crossings that are counted.
+  double low = 0, was = 0;
+  for (int i = 0; i < 44100; i++) {
+    sum += buf[i] * buf[i];
+    low += 0.02 * (buf[i] - low);
+    if (was <= 0 && low > 0) crossings++;
+    was = low;
+  }
+  if (hz) *hz = crossings;
+  return sqrt(sum / 44100);
+}
+
+static int last_breath_hooked;
+static void record_wind_breath(int breath, unsigned fx) {
+  last_breath_hooked = breath;
+}
+
+static void test_wind() {
+  full_reset();
+  const Key* five = key_for_cap("5");
+  CHECK(five && five->lit == LIT_WIND_ON, "5 should be the Wind");
+  wind_hook = record_wind;
+  breath_hook = record_wind_breath;
+  midi_tap = tap_midi;
+  strike("U", false);  // Overlay
+  strike("7", false);  // and the Keyboard, unless it started on
+  if (!c->on[ENDPOINT_KEYBOARD]) strike("7", false);
+  handle_piano(MIDI_ON, 60, 64);
+  handle_cc(CC_BREATH, 70);
+  CHECK(last_breath_hooked == 70, "the breath is everyone's with it off");
+  n_tapped = 0;
+  strike("5", false);
+  CHECK(wind_on && lit("5") && wind_selected &&
+        key_is_selected_endpoint(five),
+        "5 should switch the Wind on, lit and selected");
+  CHECK(wind_was_on && wind_note_was == -1, "the Wind should come on silent");
+  CHECK(count_tapped(MIDI_OFF, -1, ENDPOINT_OVERLAY) == 1 &&
+        count_tapped(MIDI_OFF, -1, ENDPOINT_KEYBOARD) == 1,
+        "a key held as the Wind comes on should stop where it was playing: "
+        "%d on Overlay, %d on the Keyboard",
+        count_tapped(MIDI_OFF, -1, ENDPOINT_OVERLAY),
+        count_tapped(MIDI_OFF, -1, ENDPOINT_KEYBOARD));
+  handle_piano(MIDI_OFF, 60, 0);
+
+  // The breath is its, and nobody else's.
+  CHECK(last_breath_hooked == 0 && breath == 0 && wind_breath_was == 70,
+        "coming on, the Wind should take the breath from the rest");
+  handle_cc(CC_BREATH, 90);
+  CHECK(last_breath_hooked == 0 && breath == 0 && wind_breath_was == 90,
+        "the breath should reach the Wind and nothing else");
+
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 62, 80);
+  CHECK(wind_note_was == 62 && wind_velocity_was == 80,
+        "an upper key should be the Wind's");
+  CHECK(count_tapped(MIDI_ON, -1, -1) == 0,
+        "and nothing else should play it");
+  handle_piano(MIDI_ON, 65, 90);
+  CHECK(wind_note_was == 65, "the newest key should sound");
+  handle_piano(MIDI_OFF, 65, 0);
+  CHECK(wind_note_was == 62 && wind_velocity_was == 80,
+        "letting it go should fall back to the one still down");
+
+  // Selected, the voice keys are its voices, and ] \ - = its own.
+  CHECK(lit("A") && !lit("S") && wind_voice_was == 0,
+        "it should start on the clarinet");
+  CHECK(strcmp(key_current_label(key_for_cap("S")), "Flute") == 0,
+        "S should say Flute with the Wind selected");
+  strike("S", false);
+  CHECK(lit("S") && !lit("A") && wind_voice_was == 1 && wind_note_was == 62,
+        "S should put it on the flute");
+  strike("N", false);
+  CHECK(wind_voice_was == 11 && wind_note_was == 62 - 24,
+        "the tuba should be two octaves down");
+  strike("]", false);
+  CHECK(wind_note_was == 62 - 12 && lit("]"), "] should be its octave up");
+  strike("\\", false);
+  strike("A", false);
+  CHECK(wind_note_was == 62, "and \\ back down");
+  strike("=", false);
+  CHECK(wind_gain_was > 1.2 && lit("="), "= should turn it up");
+  strike("-", false);
+  CHECK(wind_gain_was == 1, "and - back down");
+  CHECK(key_is_dead(key_for_cap("J")), "DOWNBEAT means nothing to the Wind");
+  bool downbeat = c->downbeat[c->selected_endpoint];
+  strike("J", false);
+  CHECK(c->downbeat[c->selected_endpoint] == downbeat,
+        "and shouldn't reach the endpoint under it");
+  handle_piano(MIDI_OFF, 62, 0);
+  CHECK(wind_note_was == -1, "no keys, no note");
+
+  // Selecting something else gives the keys back; shift-5 takes them again
+  // without switching it.
+  strike("U", true);
+  CHECK(!wind_selected && wind_on, "shift-U should take the keys back");
+  strike("1", true);
+  strike("5", true);
+  CHECK(wind_selected && !whistle_selected && wind_on,
+        "shift-5 should select the Wind and leave it on");
+  strike("opt", true);
+  CHECK(!wind_selected && mando_selected, "the mandolin takes them too");
+  strike("5", true);
+  CHECK(wind_selected && !mando_selected, "and the Wind takes them back");
+
+  // The keys under it are still the bass's, and everyone's who plays them.
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 40, 64);
+  CHECK(wind_note_was == -1, "a bass key isn't the Wind's");
+  CHECK(count_tapped(MIDI_ON, -1, ENDPOINT_OVERLAY) == 1,
+        "a bass key should still play on Overlay");
+  handle_piano(MIDI_OFF, 40, 0);
+
+  handle_piano(MIDI_ON, 62, 80);
+  strike("5", false);
+  CHECK(!wind_was_on && wind_note_was == -1, "off should stop it");
+  CHECK(last_breath_hooked == 90 && breath == 90,
+        "and give the breath back, as it is now");
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 64, 64);
+  CHECK(count_tapped(MIDI_ON, -1, ENDPOINT_OVERLAY) == 1,
+        "with the Wind off the upper keys are Overlay's again");
+  handle_piano(MIDI_OFF, 64, 0);
+  handle_piano(MIDI_OFF, 62, 0);
+  strike("5", false);
+  strike("S", false);
+  strike("esc", false);
+  CHECK(!wind_on && !wind_selected && wind_voice == 0 && breath == 90,
+        "a reset should switch it off and give everything back");
+  handle_cc(CC_BREATH, 0);
+  midi_tap = NULL;
+  wind_hook = NULL;
+  breath_hook = NULL;
+
+  // The sound: nothing without breath or without a key, the right pitch,
+  // louder and brighter the harder it's blown, and a hard strike an accent.
+  double hz;
+  CHECK(wind_played(0, 62, 0, 100, NULL, NULL) < 1e-5,
+        "no breath should be silence, whatever's held");
+  CHECK(wind_played(0, -1, 0.8, 100, NULL, NULL) < 1e-5,
+        "no key should be silence");
+  double pp = wind_played(0, 62, WIND_PP, 100, &hz, NULL);
+  CHECK(fabs(hz - 293.66) < 3, "D4 came out at %.0fHz", hz);
+  double mf = wind_played(0, 62, WIND_MF, 100, NULL, NULL);
+  double ff = wind_played(0, 62, 1, 100, NULL, NULL);
+  CHECK(pp > 1e-3 && mf > 2 * pp && ff > mf,
+        "pp %.4f, mf %.4f and ff %.4f should be louder each time", pp, mf,
+        ff);
+  double soft_peak, hard_peak;
+  double soft = wind_played(0, 62, 0.5, 50, NULL, &soft_peak);
+  double hard = wind_played(0, 62, 0.5, 127, NULL, &hard_peak);
+  CHECK(hard_peak > 1.3 * soft_peak && hard_peak < 3 * soft_peak,
+        "a hard strike should start a little harder: %.3f against %.3f",
+        hard_peak, soft_peak);
+  CHECK(fabs(hard - soft) < 0.1 * soft,
+        "and settle to the same: %.4f against %.4f", hard, soft);
+  for (int voice = 0; voice < N_WIND_VOICES; voice++) {
+    for (int key = 50; key <= 98; key += 12) {
+      int note = key + 12 * WIND_VOICES[voice].octave;
+      double level = wind_played(voice, note, 1, 100, NULL, NULL);
+      CHECK(level > 0.02 && level < 0.5, "%s's %d at ff is %.3f",
+            WIND_VOICES[voice].name, note, level);
+    }
+  }
+  full_reset();
+}
+
 int main() {
   jml_setup();
   // The whistle's key handling needs its state and its voice table, but no
@@ -5958,6 +6157,7 @@ int main() {
   test_musical_mode();
   test_drum_picks_notes_defaults();
   test_globals();
+  test_wind();
   test_breath_fx();
   test_whistle_breath_tick();
   test_breath_mic();

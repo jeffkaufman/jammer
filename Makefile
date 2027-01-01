@@ -23,7 +23,7 @@ SOUNDFONT := FluidR3_GM.sf2
 SOUNDFONT_POOL := http://deb.debian.org/debian/pool/main/f/fluid-soundfont/
 
 # macapi.h and the files it's made of.
-MACAPI := macapi.h sweeps.h breathperc.h feet.h builds.h svf.h vsllink.h rigmode.h \
+MACAPI := macapi.h sweeps.h breathperc.h feet.h builds.h wind.h wind-voices.h svf.h vsllink.h rigmode.h \
           mixsources.h \
           common.h
 
