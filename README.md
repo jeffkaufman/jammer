@@ -1690,6 +1690,9 @@ sound is another recording and another line in each.
 soundfont and its own copies of libfluidsynth and everything under it, so it
 runs on a Mac without homebrew.
 
+Only one jammer runs at a time, whichever way it was started: a second one
+says so and quits (`only_jammer` in `jammer-mac.m`).  `--render` is exempt.
+
 `make dist` builds on that a `Jammer.zip` to hand out: the app signed with a
 Developer ID, notarized and stapled, so it opens on another Mac without
 Gatekeeper refusing it.  It needs a Developer ID Application certificate and

@@ -18,7 +18,9 @@
 #include <Carbon/Carbon.h>
 #include <CoreMIDI/CoreMIDI.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
+#include <fcntl.h>
 #include <pthread.h>
+#include <sys/file.h>
 
 #include "macapi.h"
 #include "jammermidilib.h"
@@ -3557,6 +3559,70 @@ static void ensure_microphone_access(void) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// One at a time
+//
+// Two jammers would both play every pedal and key, and fight over the link to
+// VSL Mixer.  macOS only stops a second copy of the same .app, not
+// ./jammer-mac beside Jammer.app, or two terminals.  So whichever is running
+// holds a lock on a file, which the system lets go of however it exits, a
+// crash included: there's nothing stale to clean up, and the file left behind
+// means nothing by itself.
+// ---------------------------------------------------------------------------
+
+// How long to wait for one that's on its way out, so a restart isn't refused.
+#define ONLY_JAMMER_WAIT_MS 3000
+
+// False if another jammer is running.  If the lock itself can't be had for
+// some other reason, true: better two jammers than none.
+static bool only_jammer(void) {
+  NSURL* dir = [[[NSFileManager.defaultManager
+    URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask]
+    firstObject] URLByAppendingPathComponent:@"com.jefftk.jammer"];
+  [NSFileManager.defaultManager createDirectoryAtURL:dir
+                         withIntermediateDirectories:YES attributes:nil
+                                               error:nil];
+  const char* path =
+    [dir URLByAppendingPathComponent:@"running.lock"].path.UTF8String;
+  // Close-on-exec, or a helper that outlived us would hold the lock.  Never
+  // closed otherwise: that would let go of it.
+  int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+  if (fd < 0) {
+    printf("can't open %s, so not checking for another jammer: %s\n",
+           path, strerror(errno));
+    return true;
+  }
+  for (int waited = 0; flock(fd, LOCK_EX | LOCK_NB) != 0; waited += 100) {
+    if (errno != EWOULDBLOCK && errno != EINTR) {
+      printf("can't lock %s, so not checking for another jammer: %s\n",
+             path, strerror(errno));
+      return true;
+    }
+    if (waited >= ONLY_JAMMER_WAIT_MS) {
+      close(fd);
+      return false;
+    }
+    usleep(100 * 1000);
+  }
+  return true;
+}
+
+// On the terminal, and as a dialog when it's the app, which has no terminal.
+static void refuse_second_jammer(void) {
+  fprintf(stderr, "Jammer is already running: quit that one first.\n");
+  if (![NSBundle.mainBundle.bundlePath hasSuffix:@".app"]) return;
+  [NSApplication sharedApplication];
+  NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
+  [NSApp activateIgnoringOtherApps:YES];
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.alertStyle = NSAlertStyleCritical;
+  alert.messageText = @"Jammer is already running";
+  alert.informativeText = @"Only one can run at a time.  Quit the other one "
+    "first; it may be one started from a terminal.";
+  [alert addButtonWithTitle:@"Quit"];
+  [alert runModal];
+}
+
 int main(int argc, const char** argv) {
   @autoreleasepool {
     // In an .app bundle the soundfont sits in Contents/Resources; running
@@ -3585,6 +3651,12 @@ int main(int argc, const char** argv) {
       }
       if (!defaults) load_settings();
       return render_main(n, args, soundfont);
+    }
+    // Before anything is opened or written.  Rendering, above, is fine beside
+    // a running jammer.
+    if (!only_jammer()) {
+      refuse_second_jammer();
+      return 1;
     }
     load_settings();
     log_start();
