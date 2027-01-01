@@ -29,10 +29,11 @@
 //                under WIND_SPEAK there's nothing
 //   tonguing     a key struck with the breath already up starts the note as
 //                a tongue does: quickly for a hard strike and slowly for a
-//                soft one, dark first and then brightening; and a key let
-//                go stops it as a tongue does
+//                soft one, dark first and then brightening, the soft one
+//                from darker; and a key let go stops it as a tongue does
 //   accents      a hard strike is an accent besides: louder and brighter
-//                than the breath alone for a twentieth of a second
+//                than the breath alone for a twentieth of a second, and
+//                sharp at first, settling, which is most of what says so
 //   slurs        a key struck while another is held moves the pitch over a
 //                few ms without stopping the tone, with the small dip of a
 //                bore finding its new note
@@ -105,9 +106,11 @@ _Static_assert(sizeof(WIND_VOICE_LEVEL) / sizeof(WIND_VOICE_LEVEL[0]) ==
 #define WIND_GLIDE_MS 4.0      // a slur's change of pitch
 #define WIND_RELEASE_MS 10.0   // a key let go
 #define WIND_ATTACK_HARD_MS 3.0   // a key struck as hard as can be,
-#define WIND_ATTACK_SOFT_MS 28.0  // and as softly
-// How much darker a note starts than it'll be, in dynamics (pp to mf is 1).
+#define WIND_ATTACK_SOFT_MS 80.0  // and as softly
+// How much darker a note starts than it'll be, in dynamics (pp to mf is 1),
+// and how much darker than that the softest strike's does.
 #define WIND_ATTACK_DARK 1.2
+#define WIND_ATTACK_SOFT_DARK 0.9
 #define WIND_SLUR_DIP 0.45     // how far the level dips in a wide slur
 #define WIND_SLUR_MS 9.0
 // An accent: strikes harder than WIND_ACCENT_FROM, of 1, have one, the
@@ -118,6 +121,12 @@ _Static_assert(sizeof(WIND_VOICE_LEVEL) / sizeof(WIND_VOICE_LEVEL[0]) ==
 #define WIND_ACCENT_BRIGHT 0.4
 #define WIND_ACCENT_MS 45.0
 #define WIND_ACCENT_SLURRED 0.5
+// And it bends: strikes harder than WIND_BEND_FROM start sharp and settle,
+// the hardest this far, for this long; a slurred note's is
+// WIND_ACCENT_SLURRED of it.
+#define WIND_BEND_FROM 0.4
+#define WIND_BLIP_CENTS 40.0
+#define WIND_BLIP_MS 18.0
 // Vibrato, for a voice with 1 of it: how far the pitch swings each way and
 // how far the dynamic does, how fast, and when in a note it starts to come
 // in and has all come.
@@ -148,6 +157,8 @@ typedef struct {
   double pitch;              // MIDI note, gliding
   double slur, slur_depth;   // a slur's dip, dying away
   double accent;             // and a hard strike's push
+  double bend;               // a hard strike's bend of the pitch, in cents
+  double dark;               // how much darker this note starts
   double held_s;             // how long this note's been going
   double vibrato;            // its phase, in turns
   double vibrato_now;        // -1 to 1, times how much there is
@@ -206,7 +217,7 @@ static void wind_control(Wind* w, double sample_rate) {
     sin(2 * M_PI * w->vibrato);
   // A note starts dark and brightens as it speaks; an accent is brighter
   // than its breath.
-  double p = dynamic - WIND_ATTACK_DARK * (1 - w->gate) +
+  double p = dynamic - w->dark * (1 - w->gate) +
     WIND_ACCENT_BRIGHT * w->accent +
     WIND_VIBRATO_DYNAMIC * w->vibrato_now;
   if (p < -1) p = -1;
@@ -280,7 +291,11 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
     w->rng = 0x2545f491;
     w->note = 60;
     w->pitch = w->note;
+    w->dark = WIND_ATTACK_DARK;
   }
+  double bent = (velocity / 127.0 - WIND_BEND_FROM) / (1 - WIND_BEND_FROM);
+  bent = bent < 0 ? 0 : bent;
+  bent *= WIND_BLIP_CENTS;
   w->voice = voice < 0 || voice >= N_WIND_VOICES ? 0 : voice;
   double struck = (velocity / 127.0 - WIND_ACCENT_FROM) /
     (1 - WIND_ACCENT_FROM);
@@ -297,7 +312,9 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
     double ms = WIND_ATTACK_SOFT_MS *
       pow(WIND_ATTACK_HARD_MS / WIND_ATTACK_SOFT_MS, w->velocity);
     w->attack = 1 - exp(-1000 / (sample_rate * ms));
+    w->dark = WIND_ATTACK_DARK + WIND_ATTACK_SOFT_DARK * (1 - w->velocity);
     w->accent = struck;
+    w->bend = bent;
     w->held_s = 0;
     w->note = note;
   } else if (note >= 0 && note != w->note) {
@@ -306,6 +323,7 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
     w->slur = 1;
     w->slur_depth = WIND_SLUR_DIP * (leap >= 7 ? 1 : 0.3 + 0.1 * leap);
     w->accent = fmax(w->accent, WIND_ACCENT_SLURRED * struck);
+    w->bend = WIND_ACCENT_SLURRED * bent;
     // The vibrato eases off over a change of note and comes back.
     w->held_s = fmin(w->held_s, 0.6 * WIND_VIBRATO_FROM_S +
                                 0.4 * WIND_VIBRATO_FULL_S);
@@ -323,6 +341,7 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
   double glide_k = 1 - exp(-1000 / (sample_rate * WIND_GLIDE_MS));
   double slur_k = exp(-1000 / (sample_rate * WIND_SLUR_MS));
   double accent_k = exp(-1000 / (sample_rate * WIND_ACCENT_MS));
+  double bend_k = exp(-1000 / (sample_rate * WIND_BLIP_MS));
   for (int i = 0; i < len; i++) {
     w->breath1 += breath_k * (blown - w->breath1);
     w->breath2 += breath_k * (w->breath1 - w->breath2);
@@ -330,6 +349,7 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
     w->pitch += glide_k * (w->note - w->pitch);
     w->slur *= slur_k;
     w->accent *= accent_k;
+    w->bend *= bend_k;
     w->held_s += 1 / sample_rate;
     // A little unevenly: nobody's vibrato keeps time.
     w->vibrato += WIND_VIBRATO_HZ * (1 + 0.04 * w->drift) / sample_rate;
@@ -342,7 +362,7 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
     double quiet = dynamic > 1 ? 0 : dynamic < 0 ? 1 : 1 - dynamic;
     double cents = WIND_JITTER_CENTS * w->jitter +
       WIND_DRIFT_CENTS * w->drift + WIND_QUIET_SHARP_CENTS * quiet +
-      WIND_VIBRATO_CENTS * w->vibrato_now;
+      WIND_VIBRATO_CENTS * w->vibrato_now + w->bend;
     double hz = 440 * exp2((w->pitch - 69 + cents / 100) / 12);
     w->phase += hz / sample_rate;
     if (w->phase >= 1) w->phase -= 1;

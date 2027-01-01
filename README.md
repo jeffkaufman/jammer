@@ -693,7 +693,12 @@ under D3 go on choosing the bass, and playing whatever plays them.
   articulated with the fingers, the breath, or both.
 * **A hard strike is an accent**: from a bit over a medium strike up, the
   note starts louder and brighter than its breath, up to 2dB and most of
-  half a dynamic, for a twentieth of a second (`WIND_ACCENT_*`).
+  half a dynamic, for a twentieth of a second (`WIND_ACCENT_*`).  And it
+  starts sharp and settles, from a softer strike up than that: as much as
+  40 cents, gone in a few hundredths of a second (`WIND_BLIP_*`).
+* **A soft strike speaks slowly**, and starts dark: the softest takes most
+  of a tenth of a second where the hardest takes three thousandths
+  (`WIND_ATTACK_*`).
 
 Shift-`5` selects it, as toggling it does, and then:
 
