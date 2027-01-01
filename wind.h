@@ -26,24 +26,26 @@
 // What the tables don't have is everything that moves, and that's here:
 //
 //   the breath   smoothed over a few ms, since the controller sends steps;
-//                under WIND_SPEAK there's no tone, only air
+//                under WIND_SPEAK there's nothing
 //   tonguing     a key struck with the breath already up starts the note as
 //                a tongue does: quickly for a hard strike and slowly for a
-//                soft one, dark first and then brightening, with a puff of
-//                air; and a key let go stops it as a tongue does
+//                soft one, dark first and then brightening; and a key let
+//                go stops it as a tongue does
 //   accents      a hard strike is an accent besides: louder and brighter
 //                than the breath alone for a twentieth of a second
 //   slurs        a key struck while another is held moves the pitch over a
 //                few ms without stopping the tone, with the small dip of a
 //                bore finding its new note
-//   air          the breath's own noise under the tone, more of it the
-//                harder you blow
 //   vibrato      on the voices that are played with it -- the flutes, the
 //                saxophones, the oboe, a little on the trumpet -- once a
 //                note has been held a while, as a player's comes in
 //   life         the pitch wandering a cent or two, sharper when quiet, and
 //                each harmonic's strength wandering a little by itself;
 //                without them it's an organ stop
+//
+// There's no breath noise, on purpose: it had some, as much as the recordings
+// do (the tables' air_db and air_hz, which nothing uses now), and a puff of it
+// at each tongued start, and played it was just hiss.
 //
 // Nothing here knows about jammer: wind_render is given the breath and the
 // note and makes a block of sound.  macapi.h mixes it in.
@@ -99,10 +101,6 @@
 #define WIND_VIBRATO_FROM_S 0.22
 #define WIND_VIBRATO_FULL_S 0.7
 
-// The air's level and pitch are the voice's (wind-voices.h).
-#define WIND_CHIFF_DB 14.0     // the puff at a tongued start, over that
-#define WIND_CHIFF_MS 22.0
-
 #define WIND_JITTER_CENTS 1.6  // the pitch's wander, quick and slow
 #define WIND_DRIFT_CENTS 2.0
 #define WIND_QUIET_SHARP_CENTS 6.0  // how sharp pp is of mf
@@ -123,7 +121,6 @@ typedef struct {
   double attack;             // its rate this note, a step
   double pitch;              // MIDI note, gliding
   double slur, slur_depth;   // a slur's dip, dying away
-  double chiff;              // a tongued start's puff, dying away
   double accent;             // and a hard strike's push
   double held_s;             // how long this note's been going
   double vibrato;            // its phase, in turns
@@ -139,8 +136,6 @@ typedef struct {
   float da[WIND_HARMONICS], db[WIND_HARMONICS];
   int n;                     // how many harmonics are sounding
   int countdown;
-  double air, air_to;        // the air's level
-  double ic1, ic2;           // and its filter
 } Wind;
 
 static inline double wind_rand(Wind* w) {  // -1 to 1
@@ -237,15 +232,6 @@ static void wind_control(Wind* w, double sample_rate) {
   }
   w->n = n;
 
-  // The air.
-  const float* air = voice->air_db;
-  double air_db = dynamic >= 1 ? air[1] + (dynamic - 1) * (air[2] - air[1])
-    : dynamic >= 0 ? air[0] + dynamic * (air[1] - air[0])
-    : air[0] + dynamic * 14;
-  double blowing = w->breath2 < WIND_SPEAK ? w->breath2 / WIND_SPEAK : 1;
-  w->air_to = WIND_LEVEL * blowing * w->gate *
-    pow(10, (air_db + WIND_CHIFF_DB * w->chiff) / 20);
-
   // The pitch's wander.
   double quick = 1 - exp(-1 / (steps * 0.05));
   double slow = 1 - exp(-1 / (steps * 1.2));
@@ -281,7 +267,6 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
     double ms = WIND_ATTACK_SOFT_MS *
       pow(WIND_ATTACK_HARD_MS / WIND_ATTACK_SOFT_MS, w->velocity);
     w->attack = 1 - exp(-1000 / (sample_rate * ms));
-    w->chiff = 0.3 + 0.7 * w->velocity;
     w->accent = struck;
     w->held_s = 0;
     w->note = note;
@@ -307,18 +292,13 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
   double release_k = 1 - exp(-1000 / (sample_rate * WIND_RELEASE_MS));
   double glide_k = 1 - exp(-1000 / (sample_rate * WIND_GLIDE_MS));
   double slur_k = exp(-1000 / (sample_rate * WIND_SLUR_MS));
-  double chiff_k = exp(-1000 / (sample_rate * WIND_CHIFF_MS));
   double accent_k = exp(-1000 / (sample_rate * WIND_ACCENT_MS));
-  double g = tan(M_PI * WIND_VOICES[w->voice].air_hz / sample_rate);
-  const double q = 0.6;
-  double a1 = 1 / (1 + g * (g + 1 / q)), a2 = g * a1;
   for (int i = 0; i < len; i++) {
     w->breath1 += breath_k * (blown - w->breath1);
     w->breath2 += breath_k * (w->breath1 - w->breath2);
     w->gate += w->held ? w->attack * (1 - w->gate) : -release_k * w->gate;
     w->pitch += glide_k * (w->note - w->pitch);
     w->slur *= slur_k;
-    w->chiff *= chiff_k;
     w->accent *= accent_k;
     w->held_s += 1 / sample_rate;
     // A little unevenly: nobody's vibrato keeps time.
@@ -349,16 +329,7 @@ static void wind_render(Wind* w, float* out, int len, double sample_rate,
       s = s * c1 + c * s1;
       c = next;
     }
-    // The air: noise through a wide band, with some of what's above it.
-    w->air += 0.002 * (w->air_to - w->air);
-    double v0 = wind_rand(w) * 1.7320508;  // unit variance
-    double v3 = v0 - w->ic2;
-    double v1 = a1 * w->ic1 + a2 * v3;
-    double v2 = w->ic2 + g * v1;
-    w->ic1 = 2 * v1 - w->ic1;
-    w->ic2 = 2 * v2 - w->ic2;
-    double high = v0 - v1 / q - v2;
-    out[i] = y + (float)(w->air * (v1 / q + 0.5 * high));
+    out[i] = y;
   }
 }
 

@@ -688,8 +688,8 @@ under D3 go on choosing the bass, and playing whatever plays them.
   moving.
 * **A key struck with another held is slurred**: the pitch moves, the tone
   doesn't stop.  **A key struck from nothing is tongued**, the harder the
-  strike the quicker and the more of a puff, and letting every key go stops
-  the note as a tongue does, breath or no breath.  So a phrase can be
+  strike the quicker, and letting every key go stops the note as a tongue
+  does, breath or no breath.  So a phrase can be
   articulated with the fingers, the breath, or both.
 * **A hard strike is an accent**: from a bit over a medium strike up, the
   note starts louder and brighter than its breath, up to 2dB and most of
@@ -731,7 +731,7 @@ as strong as the table says for the breath as it is right now -- between the
 three dynamics, and from pp on down to nothing.  So a crescendo is what it is
 on the instrument, the harmonics coming in one after another, rather than
 one recording turned up.  On top of that `wind.h` has what moves: tonguing,
-accents and slurs, the air's noise, vibrato, the pitch's and the harmonics'
+accents and slurs, vibrato, the pitch's and the harmonics'
 small wander, and going a little sharp when it's quiet.  The tables,
 `wind-voices.h`, are checked in; `python3 wind-tables.py` makes them again,
 fetching the recordings (530MB, into `samples/iowa-mis`) if they aren't
