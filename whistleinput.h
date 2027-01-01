@@ -213,9 +213,11 @@ static int whistle_list_input_devices(WhistleInputDevice* out, int max) {
 #define WHISTLE_PREFERRED_INPUT "Scarlett"
 
 // kAudioObjectUnknown if nothing matches, which is not a failure -- it just
-// means falling back to the system default.
+// means falling back to the system default, or to nothing in a mode without
+// inputs (vsl_link_no_inputs).
 static AudioDeviceID whistle_preferred_input(char* name_out,
                                              size_t name_out_len) {
+  if (vsl_link_no_inputs()) return kAudioObjectUnknown;
   const char* wanted = getenv("JAMMER_WHISTLE_INPUT");
   if (!wanted || !*wanted) wanted = WHISTLE_PREFERRED_INPUT;
 
@@ -256,6 +258,7 @@ static AudioDeviceID whistle_device_present(const char* uid) {
 static AudioDeviceID whistle_device_for_uid(const char* uid) {
   AudioDeviceID exact = whistle_device_present(uid);
   if (exact != kAudioObjectUnknown) return exact;
+  if (vsl_link_no_inputs()) return kAudioObjectUnknown;
   AudioDeviceID preferred = whistle_preferred_input(NULL, 0);
   return preferred != kAudioObjectUnknown ? preferred
                                           : whistle_default_input();
@@ -277,10 +280,9 @@ static AudioDeviceID whistle_device_for_uid(const char* uid) {
 static AudioDeviceID whistle_rate_changed_device;
 static Float64 whistle_saved_rate;
 
-static bool whistle_request_rate(AudioDeviceID device, double rate) {
-  Float64 current = whistle_device_rate(device);
-  if (current == (Float64)rate) return true;
-
+// Sets it, and waits for it to take.  Nothing is remembered to put back.
+static bool whistle_set_rate(AudioDeviceID device, double rate) {
+  if (whistle_device_rate(device) == (Float64)rate) return true;
   AudioObjectPropertyAddress address = {
     kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal,
     kAudioObjectPropertyElementMain };
@@ -295,7 +297,13 @@ static bool whistle_request_rate(AudioDeviceID device, double rate) {
     if (whistle_device_rate(device) == (Float64)rate) break;
     usleep(10000);
   }
-  if (whistle_device_rate(device) != (Float64)rate) return false;
+  return whistle_device_rate(device) == (Float64)rate;
+}
+
+static bool whistle_request_rate(AudioDeviceID device, double rate) {
+  Float64 current = whistle_device_rate(device);
+  if (current == (Float64)rate) return true;
+  if (!whistle_set_rate(device, rate)) return false;
 
   // Only the first time: a restart must not overwrite the original with our
   // own value from the previous run.
@@ -550,7 +558,8 @@ static OSStatus whistle_capture(void* context,
     return noErr;
   }
   const RigMode* r = rig();
-  float* second = whistle_capture_channels > r->mando_input
+  float* second = r->mando_input >= 0 &&
+                  whistle_capture_channels > r->mando_input
     ? (float*)whistle_capture_list->mBuffers[r->mando_input].mData : NULL;
   if (second && r->mando_gain != 1) {
     for (UInt32 i = 0; i < frames; i++) second[i] *= r->mando_gain;
@@ -610,7 +619,9 @@ static bool whistle_input_start(const char* uid, double rate) {
 
   AudioDeviceID device = whistle_device_for_uid(uid);
   if (device == kAudioObjectUnknown) {
-    whistle_input_fail("no microphone is available", noErr);
+    whistle_input_fail(vsl_link_no_inputs()
+                         ? "off, since this mode has no inputs"
+                         : "no microphone is available", noErr);
     return false;
   }
   int channels = whistle_input_channels(device);

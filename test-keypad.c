@@ -5341,10 +5341,18 @@ static void test_rig_modes() {
           rig()->label);
     CHECK(c->drum_voice == KIT_DTX_61,
           "%s: the drum started on kit %d", rig()->label, c->drum_voice);
-    CHECK(rig()->mando_input == (mode == RIG_D ? 2 : 1),
+    CHECK(rig()->mando_input == (mode == RIG_D ? 2 : mode == RIG_G ? -1 : 1),
           "%s: the mandolin's on input %d", rig()->label,
           rig()->mando_input + 1);
-    CHECK(mode == RIG_NONE ||
+    CHECK(vsl_link_no_inputs() == (mode == RIG_G),
+          "%s: %s", rig()->label, mode == RIG_G
+            ? "the laptop's microphone should be left alone"
+            : "there should be a microphone");
+    for (int i = 0; mode == RIG_G && i < 8; i++) {
+      CHECK(!rig()->ins[i], "%s: the Mac has no input %d", rig()->label,
+            i + 1);
+    }
+    CHECK(mode == RIG_NONE || mode == RIG_G ||
           (strcmp(rig()->ins[rig()->mando_input], "mandolin") == 0 &&
            strcmp(rig()->ins[0], "microphone") == 0),
           "%s: the menu has something else on jammer's inputs", rig()->label);
@@ -5367,9 +5375,12 @@ static void test_rig_modes() {
     CHECK(c->on[ENDPOINT_DRUM] == on && !c->on[ENDPOINT_KEYBOARD],
           "going from D to F should switch only the Keyboard off");
   }
+  CHECK(!vsl_link_is_device(RIG_HEADPHONES),
+        "headphones are only VSL Mixer's in G");
+  atomic_store(&rig_mode, RIG_G);
   CHECK(!vsl_link_is_device("MacBook Pro Speakers") &&
         !vsl_link_is_device("Scarlett 2i2 USB"),
-        "only the 1818 and the M4 are VSL Mixer's");
+        "only the 1818, the M4 and, in G, headphones are VSL Mixer's");
   atomic_store(&rig_mode, RIG_NONE);
   atomic_store(&vsl_link_active, false);
   keyboard_starts_on_hook = had_keyboard;

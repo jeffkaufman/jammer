@@ -1772,6 +1772,13 @@ static bool output_rate_ok(const char* resolved) {
   output_rate_note[0] = '\0';
   if (strcmp(resolved, "default") == 0) return true;
   AudioDeviceID device = whistle_find_output_device(resolved);
+  // The headphone jack in mode G has no microphone to fight over, and may
+  // still be at whatever it last played music at, if VSL Mixer hasn't got to
+  // it yet.  So put it where VSL Mixer will.
+  if (device != kAudioObjectUnknown && strcmp(resolved, RIG_HEADPHONES) == 0 &&
+      vsl_link_is_device(resolved) && synth_sample_rate == VSL_LINK_RATE) {
+    whistle_set_rate(device, VSL_LINK_RATE);
+  }
   double rate = device != kAudioObjectUnknown ? whistle_device_rate(device) : 0;
   if (rate <= 0 || rate == synth_sample_rate) return true;
   snprintf(output_rate_note, sizeof(output_rate_note),
@@ -2008,6 +2015,10 @@ static void flash_from_speech(int key) {
   NSString* uid =
     [NSUserDefaults.standardUserDefaults stringForKey:@"whistleInput"] ?: @"";
   if (uid.length > 0) return;
+  if (vsl_link_no_inputs()) {
+    if (whistle_available) [self reopenWhistle];  // which closes it
+    return;
+  }
   AudioDeviceID preferred = whistle_preferred_input(NULL, 0);
   if (preferred != kAudioObjectUnknown && preferred != whistle_input_device) {
     [self reopenWhistle];
@@ -2177,6 +2188,9 @@ static void flash_from_speech(int key) {
 
 - (void)addRigJacks:(const char* const*)jacks title:(NSString*)title
              prefix:(NSString*)prefix {
+  bool any = false;
+  for (int i = 0; i < 8; i++) any = any || jacks[i];
+  if (!any) return;
   [self.rigMenu addItem:[NSMenuItem separatorItem]];
   [self.rigMenu addItemWithTitle:title action:nil keyEquivalent:@""];
   for (int i = 0; i < 8; i++) {
@@ -2304,7 +2318,12 @@ static void load_source_trims(void) {
   [defaults setObject:@(rig()->device) forKey:@"audioDevice"];
   char resolved[256];
   resolve_audio_device(rig()->device, resolved, sizeof(resolved));
-  if (strcmp(resolved, audio_device) != 0) open_output(rig()->device);
+  // Or on it already but not through VSL Mixer, as headphones are until G.
+  bool unlinked = vsl_link_is_device(resolved) &&
+    !atomic_load_explicit(&vsl_link_active, memory_order_relaxed);
+  if (strcmp(resolved, audio_device) != 0 || unlinked) {
+    open_output(rig()->device);
+  }
   else snprintf(wanted_output, sizeof(wanted_output), "%s", rig()->device);
   LOCK();
   start_rig_endpoints();
@@ -2914,6 +2933,7 @@ static void load_source_trims(void) {
       kAudioObjectUnknown;
   NSString* automatic = have_preferred
     ? [NSString stringWithFormat:@"Automatic (%@)", @(preferred)]
+    : vsl_link_no_inputs() ? @"Automatic (off: this mode has no inputs)"
     : @"Automatic (system default)";
   NSMenuItem* auto_item =
     [menu addItemWithTitle:automatic
@@ -3603,6 +3623,8 @@ int main(int argc, const char** argv) {
     AudioDeviceID mic = whistle_device_for_uid(whistle_input.UTF8String);
     double mic_rate = mic != kAudioObjectUnknown ? whistle_device_rate(mic) : 0;
     if (mic_rate > 0) synth_sample_rate = mic_rate;
+    else if (vsl_link_no_inputs()) synth_sample_rate = VSL_LINK_RATE;
+    if (vsl_link_no_inputs()) output_rate_ok(out_device);
 
     start_synth(soundfont, out_device);
     check_output_device(out_device);

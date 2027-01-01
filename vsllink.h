@@ -19,7 +19,9 @@
 // is fresh, so jammer quitting is silence there rather than a stuck loop.
 //
 // Whenever the output is one of those, then, and only then: the talkbox and
-// everything else keep their own devices.
+// everything else keep their own devices.  Or, in the rig's mode G, which is
+// for having no interface, when it's the Mac's headphone jack; in any other
+// mode headphones are just headphones.
 //
 // The ring also carries which of the rig's modes (rigmode.h) VSL Mixer is in,
 // and jammer's asking for another; and what's on each stem, by name, with a
@@ -38,12 +40,15 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "rigmode.h"
+
 #define VSL_LINK_1818 "1818"
 #define VSL_LINK_M4 "M4"
 
-// The interfaces VSL Mixer runs on.  The M4 is called just that, which is
-// too short to look for inside other names.
+// What VSL Mixer runs on.  The M4 is called just that, which is too short to
+// look for inside other names.
 static bool vsl_link_is_device(const char* name) {
+  if (strcmp(name, RIG_HEADPHONES) == 0) return !rig_has_inputs(rig());
   return strstr(name, VSL_LINK_1818) != NULL ||
     strcmp(name, VSL_LINK_M4) == 0 || strstr(name, "MOTU M4") != NULL;
 }
@@ -98,6 +103,17 @@ typedef struct {
 static VslLink* vsl_link;
 static _Atomic bool vsl_link_active;
 static char vsl_link_device[256];  // the one it's through; main thread
+
+// VSL Mixer's rate unless it's been changed in its Setup, for when there's no
+// microphone to take one from.
+#define VSL_LINK_RATE 48000.0
+
+// Playing out of the Mac with nothing coming in, in mode G, so "Automatic" is
+// no microphone rather than the laptop's.
+static bool vsl_link_no_inputs(void) {
+  return atomic_load_explicit(&vsl_link_active, memory_order_relaxed) &&
+    !rig_has_inputs(rig());
+}
 
 // mixsources.h's: what's on the stems and how each is trimmed, into the link.
 static void sources_publish(VslLink* link);

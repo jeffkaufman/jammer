@@ -1346,17 +1346,28 @@ the link, and jammer keeps them: VSL Mixer's scenes don't.
 | D | M4: we run everything; for when the venue's board or the 1818 dies |
 | E | M4: the venue runs everything, and the piano is jammer's |
 | F | M4: the venue runs everything, and the piano is the keyboard's own |
+| G | just the Mac: the venue runs everything; for when no interface works |
 
 Under them the menu lists what goes in and comes out of each jack in the mode
 it's in, leaving out the spares.  All of them are in VSL Mixer's README, under
 Modes.  The microphone is always in input 1, and the mandolin in 2, except in
-D: there it's in 3, a line input, and turned up 15dB to make up for it
-(measured on the M4; `RIG_MODES` in `rigmode.h`).  The drums aren't in any: the DTX
-is only plugged in as MIDI, and jammer plays their sound.  The Keyboard starts
-on in all of them but F.  In B, C, E and F the venue runs mains
-but the fiddle still comes to our interface, for our monitors or to be
-recorded, so it needs a Y after its pedals, one side to the venue: the menu
-says "fiddle (Y to venue)".
+G, which has no inputs, and D: there it's in 3, a line input, and turned up
+15dB to make up for it (measured on the M4; `RIG_MODES` in `rigmode.h`).  The
+drums aren't in any: the DTX is only plugged in as MIDI, and jammer plays their
+sound.  The Keyboard starts on in all of them but F.  In B, C, E and F the
+venue runs mains but the fiddle still comes to our interface, for our monitors
+or to be recorded, so it needs a Y after its pedals, one side to the venue: the
+menu says "fiddle (Y to venue)".
+
+G needs a stereo splitter in the Mac's headphone jack, and two cables from it
+to the venue's board.  The left is the bass and synths, which only Jeff's
+monitor wants, and the right the keyboard and percussion, which Cecilia's
+wants too; nothing is on both, so the venue can add them for the mains.
+There's no mandolin, talkbox, whistle, vocal effects or spoken numbers: the
+Mac's own microphone would hear the band, so it's off unless it's picked from
+the Whistle menu.  The Mac's volume counts here, as it doesn't on an
+interface, so set it with the sound person and then leave it alone.  In any
+other mode headphones are only headphones, and don't go through VSL Mixer.
 
 VSL Mixer has to be running.  If there's anything on its board but a mode as
 it loads, jammer asks before replacing it, and the old one is kept there as
