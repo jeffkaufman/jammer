@@ -720,6 +720,14 @@ its last note, which is a bigger or smaller one of it more than a higher or
 lower note.  Vibrato comes in once a note has been held a quarter of a
 second, as a player's does, and there's less of it on a quiet note.
 
+The voices are as loud as the clarinet, on average: `make windlevels &&
+./windlevels` measures them and says what would make them so, and
+`WIND_VOICE_LEVEL` in `wind.h` is where that goes.  Each has one gain, so it
+keeps its own balance of loud and soft and of high and low.  But the tuba and
+the bass trombone get far louder from mf to ff than a clarinet does, so the
+top of theirs is cut off: all of the breath is a third of the way from mf to
+ff, and they never get to their brassiest.
+
 It's on the synths' stem, as a source of its own, Wind, with a trim.
 
 **How it's made.**  Not samples, and not a model of a bore and a reed, but
@@ -1623,15 +1631,23 @@ kits.  See below: the answer turns on the microphone, not on any volume
 control.
 
 **Levels are perceived loudness at stage volume** (`loudness.h`): the ISO
-226:2003 equal-loudness contour at 90 phon, the ear at a loud PA.  Every
-levelling tool goes by it -- `kitlevels`, `pads`, `whistlelevels`,
-`voicefx-levels`, `audition` -- and each checks it against the standard's
-own table before trusting a number.  They used to go by A-weighting, which is
-the ear at a quiet 40 phon, where bass is heard much less: 23dB down at 75Hz,
-against 12dB at stage volume.  Levelled that way, anything mostly bass came
-out about 10dB louder than it measured.  Moving over moved some levels:
-the deep kicks (the 808s, Room 2) down 2-4dB and the thin ones (Synth,
-Bongos, Blocks) up, most of the pads 1-3dB down, the vocal-effect basses
-into line.  The kit sounds set by ear (the 808s' hats, the 808 B and Room 6
-kicks) kept the sound the ear gave them, and their offsets in `kitlevels.c`
-now say what that measures.
+226:2003 equal-loudness contour at 90 phon, the ear at a loud PA. Every
+levelling tool but the Wind's goes by it -- `kitlevels`, `pads`,
+`whistlelevels`, `voicefx-levels`, `audition` -- and `kitlevels` and
+`whistlelevels` check it against the standard's own table first. They used to
+go by A-weighting, which is the ear at a quiet 40 phon, where bass is heard
+much less: 23dB down at 75Hz, against 12dB at stage volume. Levelled that way,
+anything mostly bass came out about 10dB louder than it measured. Moving over
+moved some levels: the deep kicks (the 808s, Room 2) down 2-4dB and the thin
+ones (Synth, Bongos, Blocks) up, most of the pads 1-3dB down, the vocal-effect
+basses into line. The kit sounds set by ear (the 808s' hats, the 808 B and
+Room 6 kicks) kept the sound the ear gave them, and their offsets in
+`kitlevels.c` now say what that measures.
+
+`windlevels` goes by Zwicker loudness instead, ISO 532-1, also in
+`loudness.h`: the ear's two dozen bands each compressing what they hear,
+where a contour only weights the energy and adds it up.  So it knows that the
+same energy spread over more of the ear is louder, which is most of the
+difference between a tuba and a trumpet.  It checks itself against the
+standard's examples before trusting a number.  What's there is the standard's
+method for steady sounds; a drum needs its other one, for sounds that change.

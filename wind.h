@@ -60,6 +60,32 @@
 
 // Its level: what the table's numbers are multiplied by.
 #define WIND_LEVEL 1.0
+// And each voice's, in WIND_VOICES' order.  Its level, in dB, so that they're
+// all as loud as the clarinet, which stays where it is: windlevels.c's, by
+// Zwicker loudness.  The tables have them at the same rms, which isn't that.
+// And its top: the dynamic that all of the breath is, 1 for mf and 2 for ff.
+// The tuba and the bass trombone get so much louder past mf, where a clarinet
+// hardly does, that theirs is cut off where they've got as much louder as it
+// has.
+static const struct {
+  double db, top;
+} WIND_VOICE_LEVEL[] = {
+  {0, 2},        // clarinet
+  {2.2, 2},      // flute
+  {-2.8, 2},     // alto sax
+  {-3.9, 2},     // soprano sax
+  {-3.9, 2},     // trumpet
+  {-1.6, 2},     // oboe
+  {-2.3, 2},     // bass clarinet
+  {-0.6, 2},     // bassoon
+  {1.1, 2},      // horn
+  {-2.8, 2},     // trombone
+  {1.5, 1.35},   // bass trombone
+  {9.4, 1.30},   // tuba
+  {4.8, 2},      // alto flute
+};
+_Static_assert(sizeof(WIND_VOICE_LEVEL) / sizeof(WIND_VOICE_LEVEL[0]) ==
+               N_WIND_VOICES, "a level for each of the Wind's voices");
 
 // The breath, 0 to 1: where the tone starts, and where it's at pp and mf.
 // ff is all of it.  Most of the breath is between pp and mf, which is where
@@ -168,6 +194,9 @@ static void wind_control(Wind* w, double sample_rate) {
   const WindVoice* voice = &WIND_VOICES[w->voice];
   double steps = sample_rate / WIND_CONTROL;
   double dynamic = wind_dynamic(w->breath2);
+  // From mf up, only as far as the voice's top.
+  double top_dynamic = WIND_VOICE_LEVEL[w->voice].top;
+  if (dynamic > 1) dynamic = 1 + (dynamic - 1) * (top_dynamic - 1);
   // Vibrato: none at first, and less of it when there's little breath.
   double grown = (w->held_s - WIND_VIBRATO_FROM_S) /
     (WIND_VIBRATO_FULL_S - WIND_VIBRATO_FROM_S);
@@ -181,11 +210,12 @@ static void wind_control(Wind* w, double sample_rate) {
     WIND_ACCENT_BRIGHT * w->accent +
     WIND_VIBRATO_DYNAMIC * w->vibrato_now;
   if (p < -1) p = -1;
-  if (p > 2) p = 2;
+  if (p > top_dynamic) p = top_dynamic;
   // The last of the way down, to nothing rather than to 28dB under pp.
   double fade = p < -0.8 ? (p + 1) / 0.2 : 1;
   fade = fade * fade * (3 - 2 * fade);
-  double level = WIND_LEVEL * w->gate * fade *
+  double level = WIND_LEVEL * pow(10, WIND_VOICE_LEVEL[w->voice].db / 20) *
+    w->gate * fade *
     (1 - w->slur * w->slur_depth) * (1 + WIND_ACCENT_GAIN * w->accent);
 
   int row = wind_row(voice, w->note);

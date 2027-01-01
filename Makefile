@@ -95,7 +95,7 @@ dist: app jammer.entitlements dist.sh
 clean-mac:
 	rm -rf jammer-mac $(APP) audition pads speechphrases speechmodel \
 	  speechcompile $(SPEECH_MODEL) kitlevels whistlelevels whistle-build numrec-eval liveval \
-	  breathmic-eval voicefx-levels mandolin-levels
+	  breathmic-eval voicefx-levels mandolin-levels windlevels
 
 # Hear the soundfont's drum sounds one at a time; see the top of audition.c.
 audition: audition.c $(MACAPI) common.h
@@ -198,9 +198,13 @@ whistlelevels: whistlelevels.c loudness.h jammermidilib.h voices.h common.h \
 	  -I$(WHISTLE_DIR) \
 	  -std=gnu11 -Wall -O2
 
+# Are the Wind's voices as loud as each other?  See the top of windlevels.c.
+windlevels: windlevels.c wind.h wind-voices.h loudness.h
+	clang windlevels.c -o windlevels -std=gnu11 -Wall -O2
+
 .PHONY: soundfont run-mac app dist clean-mac test-mac
 
-test-mac: test-keypad.c test-startup.c kitlevels.c loudness.h \
+test-mac: test-keypad.c test-startup.c kitlevels.c windlevels.c loudness.h \
           $(MAC_SRCS) keypad.h $(WHISTLE_OBJS) jammer-mac test-render.py \
           test-render.golden
 	clang test-keypad.c $(WHISTLE_OBJS) -o /tmp/jammer-test-keypad \
@@ -213,6 +217,8 @@ test-mac: test-keypad.c test-startup.c kitlevels.c loudness.h \
 	/tmp/jammer-test-startup
 	$(MAKE) kitlevels
 	./kitlevels --check
+	$(MAKE) windlevels
+	./windlevels --check
 	$(MAKE) pads
 	./pads --check
 	python3 test-render.py

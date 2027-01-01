@@ -626,8 +626,9 @@ static void play_breath_instruments(float** buses, int len,
 
 // The Wind's level on the synths' stem, over wind.h's own.  Set by ear:
 // 9dB over where it started, which had it played at full breath all the
-// time.  A brass voice's peaks at ff are over full scale at this, and the
-// stem's limiter's.
+// time.  Blown hard, many of the tuba's notes are over full scale at this, by
+// up to 3dB with all of the breath, and some of the trombone's and bassoon's
+// by 1: the stem's limiter's.
 #define WIND_MIX_LEVEL 1.41
 
 // The Wind, onto the synths' stem.  No breath, no sound, whatever's held.
