@@ -1606,7 +1606,7 @@ nothing about the P-85; with them the log has
 
 The archives are the `electronic-instruments/yamaha-p85-epiano2` and
 `yamaha-p85-gpiano2` folders in my Google Drive: the recordings (FLAC),
-their measurements and README, and a built soundfont each.  To set up, copy
+their measurements and README, and the built soundfonts.  To set up, copy
 the soundfonts into place:
 
 ```
@@ -1614,12 +1614,7 @@ $ mkdir -p samples/p85-epiano2 samples/p85-gpiano2
 $ cp "<Drive>/electronic-instruments/yamaha-p85-epiano2/p85-epiano2.sf2" \
      samples/p85-epiano2/
 $ cp "<Drive>/electronic-instruments/yamaha-p85-gpiano2/p85-gpiano2.sf2" \
-     samples/p85-gpiano2/p85-gpiano2-p85only.sf2
-$ python3 -m venv /tmp/p85-venv && /tmp/p85-venv/bin/pip install numpy
-$ /tmp/p85-venv/bin/python gp2-hybrid-sf2.py \
-     samples/p85-gpiano2/p85-gpiano2-p85only.sf2 \
-     "<Drive>/electronic-instruments/yamaha-p121-piano-var1/soundfont/p121-piano-var1.sf2" \
-     samples/p85-gpiano2/p85-gpiano2.sf2
+     samples/p85-gpiano2/
 ```
 
 That's all jammer needs (20MB and 125MB).  It also finds them via
@@ -1639,7 +1634,18 @@ $ /tmp/p85-venv/bin/python p85-gpiano2-sf2.py \
      --out=samples/p85-gpiano2/p85-gpiano2-p85only.sf2
 ```
 
-and then `gp2-hybrid-sf2.py` as above, for Grand Piano 2.
+and then, for Grand Piano 2, `gp2-hybrid-sf2.py` (numpy only) to splice in
+the P-121 below B2:
+
+```
+$ /tmp/p85-venv/bin/python gp2-hybrid-sf2.py \
+     samples/p85-gpiano2/p85-gpiano2-p85only.sf2 \
+     "<Drive>/electronic-instruments/yamaha-p121-piano-var1/soundfont/p121-piano-var1.sf2" \
+     samples/p85-gpiano2/p85-gpiano2.sf2
+```
+
+The Drive folder has `p85-gpiano2-p85only.sf2` too, to splice again without
+rebuilding it.
 
 Copy the result back to the Drive folder so the two stay in step.  The
 recordings can't be remade without the P-85 itself: never delete the Drive
@@ -1706,6 +1712,23 @@ sound is on which of a kit's parts is `KITS`, at the top of
 `feet-extras-sf2.py`, and where each sound is in the recording `SECTIONS`; the
 soundfont also has every sound on its own, as bank 102's programs.  Another
 sound is another recording and another line in each.
+
+### On a new computer: settings and number recordings
+
+On its way out jammer backs up what's only on this computer to
+`backups/jammer` in my Google Drive (or `$JAMMER_BACKUP_DIR`), if there's a
+`backups` folder there: the settings, and the number recordings and logs
+under [Speech recognition](#speech-recognition).  Nothing is deleted from the
+backup, so a clip the review threw out is still there.  To put them back:
+
+```
+$ defaults import com.jefftk.jammer "<Drive>/backups/jammer/settings.plist"
+$ cp -R "<Drive>/backups/jammer/numbers" \
+     ~/Library/Application\ Support/com.jefftk.jammer/
+```
+
+The VSL Mixer recordings `liveval` is scored on are copied by hand, to
+`backups/jammer/vsl-recordings`.
 
 ### Jammer.app, releases and tests
 

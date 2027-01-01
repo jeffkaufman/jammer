@@ -3261,6 +3261,8 @@ static NSURL* mando_recordings_dir(void) {
   update_stay_awake();
 }
 
+static void backup_to_drive(void);
+
 - (void)applicationWillTerminate:(NSNotification*)note {
   fkeys_release();
   mando_rec_stop();  // so the file's finished, not left saying it's empty
@@ -3278,9 +3280,73 @@ static NSURL* mando_recordings_dir(void) {
   // The synth has let go of the output device, so its block size can go back
   // to whatever the rest of the machine was using.
   whistle_restore_buffer_frames(kAudioObjectUnknown);
+  backup_to_drive();
 }
 
 @end
+
+// What's only on this computer goes to Google Drive on the way out, into
+// backups/jammer (or $JAMMER_BACKUP_DIR): the settings, as settings.plist,
+// which `defaults import com.jefftk.jammer settings.plist` puts back, and
+// the number recordings and the logs that go with them.  The settings are
+// written here; the rest is rsync's, left running after we're gone since the
+// first time is hundreds of MB.  Nothing is ever deleted there: a computer
+// that has lost its recordings would otherwise take the backup's with it.
+// Without Drive, or without a backups folder in it, nothing happens.
+static void backup_to_drive(void) {
+  NSFileManager* fm = NSFileManager.defaultManager;
+  NSString* dest = nil;
+  const char* env = getenv("JAMMER_BACKUP_DIR");
+  if (env && *env) {
+    dest = @(env);
+  } else {
+    NSString* cloud =
+      [NSHomeDirectory() stringByAppendingPathComponent:@"Library/CloudStorage"];
+    for (NSString* name in [fm contentsOfDirectoryAtPath:cloud error:nil]) {
+      if (![name hasPrefix:@"GoogleDrive-"]) continue;
+      NSString* backups = [[cloud stringByAppendingPathComponent:name]
+        stringByAppendingPathComponent:@"My Drive/backups"];
+      BOOL is_dir = NO;
+      if ([fm fileExistsAtPath:backups isDirectory:&is_dir] && is_dir) {
+        dest = [backups stringByAppendingPathComponent:@"jammer"];
+        break;
+      }
+    }
+  }
+  if (!dest) return;
+  if (![fm createDirectoryAtPath:dest withIntermediateDirectories:YES
+                      attributes:nil error:nil]) {
+    printf("can't back up to %s\n", dest.UTF8String);
+    return;
+  }
+
+  [NSUserDefaults.standardUserDefaults synchronize];
+  NSDictionary* settings = [NSUserDefaults.standardUserDefaults
+    persistentDomainForName:NSBundle.mainBundle.bundleIdentifier
+                            ?: @"com.jefftk.jammer"];
+  NSData* plist = settings ? [NSPropertyListSerialization
+    dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0
+                 options:0 error:nil] : nil;
+  if (plist) {
+    [plist writeToFile:[dest stringByAppendingPathComponent:@"settings.plist"]
+            atomically:YES];
+  }
+
+  NSString* library =
+    [NSHomeDirectory() stringByAppendingPathComponent:@"Library"];
+  NSTask* task = [NSTask new];
+  task.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
+  // $0 is the Library, $1 the backup.  No trailing slashes: the folders go
+  // in by name, as numbers/ and Jammer/.
+  NSString* script =
+    @"nohup /usr/bin/rsync -a "
+     "\"$0/Application Support/com.jefftk.jammer/numbers\" "
+     "\"$0/Logs/Jammer\" \"$1/\" >/dev/null 2>&1 &";
+  task.arguments = @[@"-c", script, library, dest];
+  [task launchAndReturnError:nil];
+  [task waitUntilExit];  // only the shell: rsync carries on
+  printf("backed up to %s\n", dest.UTF8String);
+}
 
 // SIGTERM, ctrl-C and the like (fkeys.h) quit the way the menu does, so
 // applicationWillTerminate runs: a mandolin recording is finished, and the
