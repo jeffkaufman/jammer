@@ -735,7 +735,9 @@ accents and slurs, the air's noise, vibrato, the pitch's and the harmonics'
 small wander, and going a little sharp when it's quiet.  The tables,
 `wind-voices.h`, are checked in; `python3 wind-tables.py` makes them again,
 fetching the recordings (530MB, into `samples/iowa-mis`) if they aren't
-there.  It needs numpy and soundfile.  Iowa's recordings "may be downloaded
+there; they're also kept in my Google Drive, in
+`electronic-instruments/iowa-mis-winds`.  It needs numpy and soundfile.
+Iowa's recordings "may be downloaded
 and used for any projects, without restrictions", so unlike the rest of
 `samples/` what's made from them can be in git and in Jammer.app.
 
