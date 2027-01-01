@@ -811,9 +811,12 @@ int fl_p85_sfont_id = -1;
 int fl_p85_gp2_sfont_id = -1;
 // And the DTX500's kits (DTX_BANK).
 int fl_dtx_sfont_id = -1;
+// And my recordings for the drum's Feet, Claps and Spoons (FEET_BANK).
+int fl_feet_sfont_id = -1;
 #define P85_EP2_SOUNDFONT "samples/p85-epiano2/p85-epiano2.sf2"
 #define P85_GP2_SOUNDFONT "samples/p85-gpiano2/p85-gpiano2.sf2"
 #define DTX_SOUNDFONT "samples/dtx500/dtx500.sf2"
+#define FEET_SOUNDFONT "samples/feet-extras/feet-extras.sf2"
 
 // Where to look for a P-85 or DTX500 soundfont (rel, under the source directory): $env,
 // then beside the main soundfont (running from the source directory), then
@@ -1107,6 +1110,11 @@ void create_synth(const char* soundfont_path) {
   // The DTX500's kits likewise, in DTX_BANK.
   fl_dtx_sfont_id = load_p85_soundfont(soundfont_path, DTX_SOUNDFONT,
                                        "JAMMER_DTX_SOUNDFONT");
+  // And the Feet's recordings, in FEET_BANK -- or with $JAMMER_NO_FEET_SAMPLES
+  // not, for test-render.py, which has to sound the same without them.
+  fl_feet_sfont_id = getenv("JAMMER_NO_FEET_SAMPLES") ? -1 :
+    load_p85_soundfont(soundfont_path, FEET_SOUNDFONT,
+                       "JAMMER_FEET_SOUNDFONT");
 
   set_synth_gain(synth_gain);
 }
@@ -1250,6 +1258,16 @@ void choose_voice(int channel, int bank, int voice) {
       kit_sfont = fl_dtx_sfont_id;
     } else {
       printf("no DTX500 soundfont; falling back to the Standard set\n");
+      bank = PERCUSSION_BANK;
+      voice = 0;
+    }
+  }
+  // The Feet's recordings from theirs; without it nothing plays them, and
+  // the channel's left on the Standard set.
+  if (bank == FEET_BANK) {
+    if (fl_feet_sfont_id >= 0) {
+      kit_sfont = fl_feet_sfont_id;
+    } else {
       bank = PERCUSSION_BANK;
       voice = 0;
     }

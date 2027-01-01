@@ -386,6 +386,13 @@ static bool endpoint_key_is_dead(const Key* key) {
       key->drum_lit == LIT_EP_FLAG && key->group == GROUP_VOICE) {
     return !endpoint_uses_flag(sel, key->drum_arg);
   }
+  // A kit on a modifier's key, or nothing: the recorded kits only with
+  // their recordings.
+  if (sel == ENDPOINT_DRUM && key->drum_label &&
+      key->drum_lit != LIT_EP_FLAG) {
+    return !key->drum_label[0] ||
+      (kit_is_sampled(key->drum_arg) && !feet_samples);
+  }
   if (key->group != GROUP_MODIFIER) return false;
   if (breath_voice_on_key(key) >= 0) return false;  // J and K: tambourines
   if (key->lit == LIT_OCTAVE) return sel == ENDPOINT_DRUM;

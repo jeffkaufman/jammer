@@ -687,6 +687,11 @@ static CGFloat text_width(NSString* s, NSFont* font) {
     color = [NSColor colorWithSRGBRed:0.36 green:0.56 blue:1.00 alpha:1];
   } else if (drum_keys && key->group == GROUP_VOICE) {
     color = group_color(GROUP_MODIFIER);
+  } else if (snapshot.selected_endpoint == ENDPOINT_DRUM &&
+             !snapshot.whistle_selected && !snapshot.mando_selected &&
+             !snapshot.wind_selected && key->drum_label &&
+             key->drum_lit == LIT_DRUM_VOICE) {
+    color = group_color(GROUP_VOICE);  // a kit, on a modifier's key
   }
   bool lit = snapshot.lit[i];
   // A key with no label at all is filler; a voice key whose drum label is
@@ -3339,6 +3344,7 @@ static void install_audio_hooks(void) {
   audio_after_alt_hook = talkbox_after_alt;
   talkbox_hook = talkbox_set;
   feet_hook = feet_hit;
+  feet_samples = fl_feet_sfont_id >= 0;
   keyboard_starts_on_hook = keys_own_output;
   breath_hook = breath_set;
   wind_hook = wind_set;

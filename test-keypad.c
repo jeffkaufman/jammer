@@ -2903,6 +2903,7 @@ static void test_speech_dictionary() {
   static char known[1024][SW_NAME_MAX];
   int n_known = 0;
   select_drum_kit(KIT_RIM);  // a kit the pattern's keys do something on
+  feet_samples = true;       // and the recorded kits on their keys
   for (int state = 0; state < 10; state++) {
     whistle_reset();
     mando_reset();
@@ -2923,6 +2924,7 @@ static void test_speech_dictionary() {
     }
   }
   whistle_reset();
+  feet_samples = false;
 
   static char phrases[512][48];
   int n = all_spoken_phrases(phrases, 512);
@@ -3780,11 +3782,30 @@ static void test_dtx_kits() {
   }
   CHECK(!key_is_dead(key_for_cap("H")) && !key_is_dead(key_for_cap("F2")) &&
         !key_is_dead(key_for_cap("A")), "the Grid Hat, TB and kits shouldn't");
+  // On another kit the pattern's are back.  DOWN BEAT's, UP HIGH's,
+  // CLIPPED's, SHORTER's and VEL's aren't the drum's at all: the Claps and
+  // the Spoons, with their recordings, and three with nothing on them.
   select_drum_kit(KIT_RIM);
-  for (int i = 0; i < 10; i++) {
-    CHECK(!key_is_dead(key_for_cap(DEAD[i])), "%s should be live on Rim",
-          DEAD[i]);
+  static const char* LIVE[] = {"K", "P", "[", ",", "M"};
+  for (int i = 0; i < 5; i++) {
+    CHECK(!key_is_dead(key_for_cap(LIVE[i])), "%s should be live on Rim",
+          LIVE[i]);
   }
+  static const char* KITS_OR_NOTHING[] = {"J", "L", ";", "'", "."};
+  for (int i = 0; i < 5; i++) {
+    CHECK(key_is_dead(key_for_cap(KITS_OR_NOTHING[i])),
+          "%s should be dead on the drum without the recordings",
+          KITS_OR_NOTHING[i]);
+  }
+  feet_samples = true;
+  CHECK(!key_is_dead(key_for_cap("J")) && !key_is_dead(key_for_cap("L")) &&
+        key_is_dead(key_for_cap(";")) && key_is_dead(key_for_cap("'")) &&
+        key_is_dead(key_for_cap(".")),
+        "with the recordings J and L should be kits, and the rest still dead");
+  CHECK(strcmp(key_current_label(key_for_cap("J")), "Claps") == 0 &&
+        strcmp(key_current_label(key_for_cap("L")), "Spoons") == 0,
+        "J should be the Claps and L the Spoons");
+  feet_samples = false;
   handle_cc(CC_BREATH, 0);
   midi_tap = NULL;
   full_reset();
@@ -4579,8 +4600,18 @@ static void test_kits_and_the_breath() {
   handle_cc(CC_BREATH, 0);
   // Without DOWNBEAT, the kick pedal's the pedal's alone; the rest still
   // play.
+  // (Which no key does on the drum any more: J is a kit's.)
   press("J");
-  CHECK(!c->downbeat[ENDPOINT_DRUM], "J should switch DOWNBEAT off");
+  press(".");
+  press("L");
+  press(";");
+  press("'");
+  CHECK(c->downbeat[ENDPOINT_DRUM] && !c->vel[ENDPOINT_DRUM] &&
+        !c->upbeat_high[ENDPOINT_DRUM] && !c->shortish[ENDPOINT_DRUM] &&
+        !c->shorter[ENDPOINT_DRUM] && c->drum_voice == KIT_RIM,
+        "DOWN BEAT's, VEL's, UP HIGH's, CLIPPED's and SHORTER's keys "
+        "shouldn't change the drum");
+  c->downbeat[ENDPOINT_DRUM] = false;
   memset(kick_times, 0, sizeof(kick_times));
   n_tapped = 0;
   handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
@@ -4588,7 +4619,7 @@ static void test_kits_and_the_breath() {
   CHECK(count_tapped(MIDI_ON, -1, CHANNEL_KICK) == 0 &&
         count_tapped(MIDI_ON, kit->hihat, CHANNEL_DRUM) == 1,
         "without DOWNBEAT the kick pedal shouldn't play the kick");
-  press("J");
+  c->downbeat[ENDPOINT_DRUM] = true;
   // With the drum off, nothing.
   press("tab");
   n_tapped = 0;
@@ -4758,7 +4789,7 @@ static void test_kits_and_the_breath() {
   CHECK(strncmp(got, "T 18", 4) == 0 || strncmp(got, "T 19", 4) == 0,
         "with DOUBLED the Feet at rest should be T 18 35 54, not %s", got);
   press("P");
-  press("J");  // DOWNBEAT off: no thump
+  c->downbeat[ENDPOINT_DRUM] = false;  // DOWNBEAT off: no thump
   feet_subbeats(0, false, 0, true, got);
   CHECK(got[0] != 'T' && !strchr(got, 'T'),
         "without DOWNBEAT the kick shouldn't thump, not %s", got);
@@ -4768,6 +4799,147 @@ static void test_kits_and_the_breath() {
   memset(kick_times, 0, sizeof(kick_times));
   current_beat_ns = 0;
   last_downbeat_ns = 0;
+  feet_hook = NULL;
+  full_reset();
+}
+
+// With their recordings (FEET_BANK) the Feet's snare, ride and hihat pedals
+// are sounds of their own, over the taps rather than in place of them; and
+// the Claps and the Spoons are the Feet's pattern, all recordings.
+static void test_feet_samples() {
+  feet_hook = feet_record;
+  full_reset();
+  feet_samples = true;
+  midi_tap = tap_midi;
+  char got[256];
+
+  // The Feet: the thump and the taps are still the Mac's own, and the other
+  // pedals notes in the Feet's preset.
+  press("S");
+  CHECK(kit_bank(KIT_FEET) == FEET_BANK && KITS[KIT_FEET].program == 0 &&
+        kit_bank(KIT_STOMPY_FEET) == FEET_BANK &&
+        kit_bank(KIT_CLAPS) == FEET_BANK && KITS[KIT_CLAPS].program == 1 &&
+        kit_bank(KIT_SPOONS) == FEET_BANK && KITS[KIT_SPOONS].program == 2 &&
+        kit_bank(KIT_BARE_FEET) == PERCUSSION_BANK,
+        "the Feet, the Claps and the Spoons should be FEET_BANK's 0, 1, 2");
+  n_tapped = 0;
+  n_feet_heard = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_SNARE, 100);
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_CRASH, 100);
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, 100);
+  CHECK(n_feet_heard == 0, "the Feet's other pedals shouldn't be taps");
+  CHECK(abs(tapped_velocity(FEET_NOTE_SNARE, CHANNEL_DRUM) - 100) <=
+        FEET_SAMPLE_VARY &&
+        abs(tapped_velocity(FEET_NOTE_RIDE, CHANNEL_DRUM) - 100) <=
+        FEET_SAMPLE_VARY &&
+        abs(tapped_velocity(FEET_NOTE_HIHAT, CHANNEL_DRUM) - 100) <=
+        FEET_SAMPLE_VARY && n_tapped == 3,
+        "a firm pedal should be its recording at about 100");
+  n_tapped = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_SNARE, 50);
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_CRASH, 127);
+  CHECK(tapped_velocity(FEET_NOTE_SNARE, CHANNEL_DRUM) > 60 &&
+        tapped_velocity(FEET_NOTE_SNARE, CHANNEL_DRUM) < 80 &&
+        tapped_velocity(FEET_NOTE_RIDE, CHANNEL_DRUM) > 110,
+        "softer should be softer and harder harder, not %d and %d",
+        tapped_velocity(FEET_NOTE_SNARE, CHANNEL_DRUM),
+        tapped_velocity(FEET_NOTE_RIDE, CHANNEL_DRUM));
+  n_tapped = 0;
+  n_feet_heard = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
+  CHECK(n_feet_heard == 1 && feet_heard[0].kind == FEET_THUMP &&
+        n_tapped == 0, "the Feet's kick should still be the thump alone");
+  // The hihat pedal doesn't take the taps over.
+  feet_beat_ns = 60 * NS_PER_SEC / 116;
+  current_beat_ns = feet_beat_ns;
+  last_downbeat_ns = now();
+  n_feet_heard = 0;
+  feet_pedal(MIDI_DRUM_IN_KICK, 100, last_downbeat_ns);
+  drum_kick_pedal_ns = last_downbeat_ns;
+  drum_pedal_ns = last_downbeat_ns + 1;  // the hihat pedal, since the kick
+  CHECK(pedals_have_the_beat(), "the hihat pedal should have been hit");
+  feet_pedal(MIDI_DRUM_IN_HIHAT, 100, last_downbeat_ns + 1);
+  while (now() - last_downbeat_ns < feet_beat_ns) {
+    feet_tick();
+    usleep(500);
+  }
+  CHECK(n_feet_heard == 3,
+        "the Feet should still go thump . tap tap under the hihat pedal, "
+        "not %d steps", n_feet_heard);
+  current_beat_ns = 0;
+  last_downbeat_ns = 0;
+  drum_kick_pedal_ns = drum_pedal_ns = 0;
+  // The Feet and the Stompy Feet together: a pedal's recording once.
+  voice_key_adds = true;
+  press("D");
+  voice_key_adds = false;
+  n_tapped = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_SNARE, 100);
+  CHECK(n_tapped == 1, "two Feet should be one snare, not %d", n_tapped);
+
+  // The Claps, on DOWN BEAT's key: the Feet's pattern, every step a note.
+  press("J");
+  CHECK(c->drum_voice == KIT_CLAPS && lit("J") && !lit("S") &&
+        c->downbeat[ENDPOINT_DRUM],
+        "J should be the Claps, and leave DOWNBEAT be");
+  n_tapped = 0;
+  feet_subbeats(0, false, 0, true, got);
+  CHECK(got[0] == '\0', "the Claps shouldn't be the Mac's steps: %s", got);
+  CHECK(count_tapped(MIDI_ON, FEET_NOTE_KICK, CHANNEL_KICK) == 3 &&
+        count_tapped(MIDI_ON, FEET_NOTE_TAP, CHANNEL_DRUM) == 6 &&
+        count_tapped(MIDI_ON, FEET_NOTE_FILL, CHANNEL_DRUM) == 0,
+        "three beats of the Claps should be three kicks and six taps, not "
+        "%d, %d and %d fills",
+        count_tapped(MIDI_ON, FEET_NOTE_KICK, CHANNEL_KICK),
+        count_tapped(MIDI_ON, FEET_NOTE_TAP, CHANNEL_DRUM),
+        count_tapped(MIDI_ON, FEET_NOTE_FILL, CHANNEL_DRUM));
+  CHECK(abs(tapped_velocity(FEET_NOTE_KICK, CHANNEL_KICK) - 100) <=
+        FEET_SAMPLE_VARY,
+        "a firm kick should be the kick at about 100, not %d",
+        tapped_velocity(FEET_NOTE_KICK, CHANNEL_KICK));
+  // Blowing fills the gap in, with the fill.
+  n_tapped = 0;
+  feet_subbeats(BREATH_FULL, false, 0, true, got);
+  CHECK(count_tapped(MIDI_ON, FEET_NOTE_FILL, CHANNEL_DRUM) == 3,
+        "blowing should fill the Claps in, not %d fills",
+        count_tapped(MIDI_ON, FEET_NOTE_FILL, CHANNEL_DRUM));
+  CHECK(tapped_velocity(FEET_NOTE_KICK, CHANNEL_KICK) > 110,
+        "and have them hit harder, not %d",
+        tapped_velocity(FEET_NOTE_KICK, CHANNEL_KICK));
+  // Its pedals, and no takeover either.
+  n_tapped = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_SNARE, 100);
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_CRASH, 100);
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, 100);
+  CHECK(count_tapped(MIDI_ON, FEET_NOTE_SNARE, CHANNEL_DRUM) == 1 &&
+        count_tapped(MIDI_ON, FEET_NOTE_RIDE, CHANNEL_DRUM) == 1 &&
+        count_tapped(MIDI_ON, FEET_NOTE_HIHAT, CHANNEL_DRUM) == 1 &&
+        n_tapped == 3, "the Claps' pedals should each be their own");
+  // The Spoons, on UP HIGH's; and the Claps added to them.
+  press("L");
+  CHECK(c->drum_voice == KIT_SPOONS && lit("L") && !lit("J") &&
+        !c->upbeat_high[ENDPOINT_DRUM],
+        "L should be the Spoons, and leave UP HIGH be");
+  voice_key_adds = true;
+  press("J");
+  voice_key_adds = false;
+  CHECK(lit("L") && lit("J"), "shift J should add the Claps");
+  n_tapped = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
+  CHECK(count_tapped(MIDI_ON, FEET_NOTE_KICK, CHANNEL_KICK) == 1 &&
+        count_tapped(MIDI_ON, FEET_NOTE_KICK,
+                     layer_channel(CHANNEL_KICK, 1)) == 1,
+        "both kits' kicks should play, each on its own channel");
+
+  // Without the recordings the keys do nothing.
+  full_reset();
+  feet_samples = false;
+  press("J");
+  press("L");
+  CHECK(c->drum_voice == KIT_DTX_61 && c->downbeat[ENDPOINT_DRUM] &&
+        !c->upbeat_high[ENDPOINT_DRUM],
+        "without the recordings J and L should do nothing on the drum");
+  midi_tap = NULL;
   feet_hook = NULL;
   full_reset();
 }
@@ -5951,6 +6123,7 @@ static void test_extra_voices_in_the_mix() {
   }
   stop_synth();
   fl_sfont_id = fl_p85_sfont_id = fl_p85_gp2_sfont_id = fl_dtx_sfont_id = -1;
+  fl_feet_sfont_id = -1;
   full_reset();
 }
 
@@ -6192,6 +6365,7 @@ int main() {
   test_extra_kits();
   test_extra_voices_in_the_mix();
   test_feet();
+  test_feet_samples();
   test_kits_and_the_breath();
   test_feet_sound();
   test_tamb_shake();

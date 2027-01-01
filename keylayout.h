@@ -232,16 +232,20 @@ static const Key KEYS[] = {
    "63\nElec 1", LIT_DRUM_VOICE, KIT_DTX_63, 3, 5.75, 1},
   {kVK_ANSI_H, 'H', 0, "H", NULL, "Rock\nOrgan", GROUP_VOICE, LIT_VOICE, 18,
    "Grid\nHat", LIT_EP_FLAG, FLAG_GRID_HAT, 3, 6.75, 1},
+  // With the drum selected, the keys of the modifiers it has no use for are
+  // kits: DOWN BEAT's and VEL's, which it always has on, and UP HIGH's,
+  // CLIPPED's and SHORTER's, which it never does.  The Claps and the Spoons,
+  // and three more to put one on.
   {kVK_ANSI_J, 'J', 0, "J", "DB", "DOWN\nBEAT", GROUP_MODIFIER, LIT_EP_FLAG,
-   FLAG_DOWNBEAT, NOLABEL, 3, 7.75, 1},
+   FLAG_DOWNBEAT, "Claps", LIT_DRUM_VOICE, KIT_CLAPS, 3, 7.75, 1},
   {kVK_ANSI_K, 'K', 0, "K", "UB", "UP\nBEAT", GROUP_MODIFIER, LIT_EP_FLAG,
    FLAG_UPBEAT, NOLABEL, 3, 8.75, 1},
   {kVK_ANSI_L, 'L', 0, "L", "UH", "UP\nHIGH", GROUP_MODIFIER, LIT_EP_FLAG,
-   FLAG_UPBEAT_HIGH, NOLABEL, 3, 9.75, 1},
+   FLAG_UPBEAT_HIGH, "Spoons", LIT_DRUM_VOICE, KIT_SPOONS, 3, 9.75, 1},
   {kVK_ANSI_Semicolon, ';', 0, ";", "S", "CLIPPED", GROUP_MODIFIER,
-   LIT_EP_FLAG, FLAG_SHORTISH, NOLABEL, 3, 10.75, 1},
+   LIT_EP_FLAG, FLAG_SHORTISH, "", LIT_NEVER, 0, 3, 10.75, 1},
   {kVK_ANSI_Quote, '\'', 0, "'", "SS", "SHORT\nER", GROUP_MODIFIER,
-   LIT_EP_FLAG, FLAG_SHORTER, NOLABEL, 3, 11.75, 1},
+   LIT_EP_FLAG, FLAG_SHORTER, "", LIT_NEVER, 0, 3, 11.75, 1},
   {-1, 0, 0, "return", FILLER, 3, 12.75, 2.25},
 
   // ---- bottom row: more voices, then note modifiers -----------------------
@@ -269,7 +273,7 @@ static const Key KEYS[] = {
   {kVK_ANSI_Comma, ',', 0, ",", "C", "CHORD", GROUP_MODIFIER, LIT_EP_FLAG,
    FLAG_CHORD, "BREATH\nFILL", LIT_EP_FLAG, FLAG_CHORD, 4, 9.25, 1},
   {kVK_ANSI_Period, '.', 0, ".", "V", "VEL", GROUP_MODIFIER, LIT_EP_FLAG,
-   FLAG_VEL, NOLABEL, 4, 10.25, 1},
+   FLAG_VEL, "", LIT_NEVER, 0, 4, 10.25, 1},
   {kVK_ANSI_Slash, '/', 0, "/", "f", "FADE\nOUT", GROUP_GLOBAL,
    LIT_GLOBAL_FLAG, GLOBAL_FADED, NOLABEL, 4, 11.25, 1},
   {-1, 0, 0, "shift", FILLER, 4, 12.25, 2.75},

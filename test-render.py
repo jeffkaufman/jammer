@@ -25,7 +25,8 @@ a second is.
 It plays the drum's Feet with the foot bass and both drones under them, Kick
 Duck and a breath sweep, the piano on Overlay, the whistle bass from input 1
 and the mandolin, dry, from input 2.  Not the P-85's voices, which aren't in
-git, nor speech, which a render replays rather than recognizes.
+git, nor the recordings the Feet's other pedals play, which aren't either,
+nor speech, which a render replays rather than recognizes.
 
 Only python's standard library, so it runs on a bare Mac.
 """
@@ -188,6 +189,9 @@ def render(folder, out):
     os.makedirs(out, exist_ok=True)
     done = subprocess.run(
         [JAMMER, "--render", folder, "--out", out, "--defaults"],
+        # Without the Feet's recordings, which aren't in git either: the hat
+        # pedal is then the Feet's own tap.
+        env=dict(os.environ, JAMMER_NO_FEET_SAMPLES="1"),
         cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if done.returncode != 0:
         print(done.stdout)

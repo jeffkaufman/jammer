@@ -40,6 +40,14 @@ void select_endpoint_voice(int endpoint, int layer, int voice, int bank,
 // the DTX500.  Without it, FluidR3's Standard set.
 #define DTX_BANK 101
 
+// My own recordings of claps, spoons and slaps, as kits for the drum:
+// samples/feet-extras/feet-extras.sf2 (built by feet-extras-sf2.py), each
+// kit a program -- 0 what the Feet's and the Stompy Feet's snare, ride and
+// hihat pedals play, 1 the Claps and 2 the Spoons.  Without it the Feet's
+// pedals are the Mac's own taps, as they were, and the Claps and the Spoons
+// aren't on their keys.
+#define FEET_BANK 103
+
 // A kit can take its kick from a melodic program played low instead of from a
 // percussion sample.  That can't share the drum channel, which is busy being
 // a percussion set, so it gets one of the channels above the endpoints.  It

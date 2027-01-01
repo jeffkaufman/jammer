@@ -12,6 +12,10 @@
   in README.md.
 - The drum's DTX500 kits are the same: `samples/dtx500/dtx500.sf2`, built by
   `dtx500-sf2.py` from the recordings beside it.
+- So are the recordings the drum's Feet, Claps and Spoons play:
+  `samples/feet-extras/feet-extras.sf2`, built by `feet-extras-sf2.py` (which
+  needs mosqito too) from Jeff's own recording beside it.  Not Yamaha's, but
+  not in git either.
 - Never commit anything under `samples/`, and never put it into Jammer.app,
   Jammer.zip or anything else handed out: Yamaha allows copies of its sounds
   for personal use only.

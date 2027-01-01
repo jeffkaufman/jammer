@@ -176,28 +176,36 @@ for the effects' gates; Speech Recognition for its gate.
 `tab` is the drum: with it on, the pedals play a kit, and while they keep a
 beat the modifier keys set a pattern around them.
 
-**The modifier keys.** On the drum kit, downbeat puts the kit's kick on the
-kick pedal: every kick, including extra ones between beats, which don't fit the
-tempo and so start no beat of their own.  And upbeat, doubled and pre uniq put
-the kit's hat, or the Feet's toe, on the upbeat, the preup and the predown.
+**The modifier keys.** The kit's kick is the kick pedal's: every kick,
+including extra ones between beats, which don't fit the tempo and so start no
+beat of their own.  And every pedal plays as hard as it's hit.  So downbeat and
+vel, which the drum would always have on, and up high, clipped and shorter,
+which it never would, aren't modifiers while the drum's selected: their keys
+are for kits, below -- `J` the Claps, `L` the Spoons, and `;`, `'` and `.` with
+nothing on them yet.  Upbeat, doubled and pre uniq put the kit's hat, or the
+Feet's toe, on the upbeat, the preup and the predown.
 Chord, which the drum has no use for, is breath fill there: whether blowing
 fills out the kit; and `M` next to it, which has no kit on it, is breath hard,
 in purple: whether blowing has everything hit harder.  The drum starts on 61,
-which has no pattern, but for a kit that does it starts with downbeat, upbeat,
-pre uniq, breath fill, breath hard and vel: "kick . hat hat", the breath
-filling it out and hitting it harder, and each pedal as hard as it's hit.  And
-on the drums' [stem](#audio-output), with TB off -- its kits, the Feet and the
-Grid Hat all go where the drum does.  Hit the hat pedal (4) any time after the
+which has no pattern, but for a kit that does it starts with upbeat, pre uniq,
+breath fill and breath hard: "kick . hat hat", the breath filling it out and
+hitting it harder.  And on the drums' [stem](#audio-output), with TB off --
+its kits, the Feet and the Grid Hat all go where the drum does.  Hit the hat pedal (4) any time after the
 kick, and the rest of that beat's in-between steps -- the hats, or the Feet's
 taps, whether the keys put them in or the breath fills them -- are left to it,
 until the next kick: the kick alone gets "kick . hat hat", and the hat pedal
 can take over from it and hand it back a beat at a time.  The rim and ride
-pedals leave them be.  A hat pedal within 80ms after the pattern's own hat or
-tap is taken for that one, a little late: it takes over the rest of the beat,
-but plays nothing more.
+pedals leave them be: one that lands between the beats, fitting no tempo, is a
+hit between them, and the beat the kick's keeping carries on.  A hat pedal
+within 80ms after the pattern's own hat or tap is taken for that one, a little
+late: it takes over the rest of the beat, but plays nothing more.  Not on the
+Feet, the Stompy Feet, the Claps or the Spoons, though, with [their
+recordings](#the-feets-recordings): there the hihat pedal's a sound of its own
+like the other two, played over the taps, which carry on under it.
 
 **The drum's kits**: with the drum selected, `S` is the Feet and `D` the Stompy
-Feet, the other nine voice keys are [the DTX500's kits](#the-dtx500s-kits), and
+Feet, `J` the Claps and `L` the Spoons, the other nine voice keys are [the
+DTX500's kits](#the-dtx500s-kits), and
 `H` switches the Grid Hat on and off over whichever of them is on.  The lit
 kit's key again switches the kit off altogether, leaving the pedals and the
 pattern silent and the Grid Hat, if it's on, on its own.  Shift and a kit's key
@@ -259,10 +267,14 @@ theirs; with no kit, the Standard set's closed hat -- on a channel of its own
 that's panned with the drum.
 
 **Feet**: French Canadian foot percussion, leather shoes on a well-sprung
-wooden floor. Each drum pedal is a step of its own whenever it's hit, beat or
-no beat: the kick (2) a thump (with downbeat), the hihat (4) a tap, the snare
-(1) a lower tap, half of it the Bare Feet's slap, and the ride (3) a lower one
-still.  As hard as the pedal's hit: a firm hit, velocity 100, as loud as the
+wooden floor. Each drum pedal is a sound of its own whenever it's hit, beat or
+no beat.  The kick (2) is a thump.  The other three are for playing over the
+taps, and are [recordings](#the-feets-recordings): the snare (1) a hand clap,
+the ride (3) a cardboard box, hit, and the hihat (4) a wooden spoon.
+(Without the recordings they're steps, as they were: the hihat a tap,
+which takes the grid's taps over as it does a kit's hats, the snare a lower
+tap, half of it the Bare Feet's slap, and the ride a lower one still.)
+As hard as the pedal's hit: a firm hit, velocity 100, as loud as the
 grid's steps, a softer one quieter, and one harder louder and landing harder
 too, towards a stomp.  The grid's taps follow the kick the same way, going by
 the last four kicks' velocity on average. And while the pedals keep a beat, the
@@ -289,6 +301,41 @@ stomp board -- a hardwood top on a hollow box -- miked and EQ'd towards a bass
 drum: the box's short boom around 85Hz, a low shelf up under 110Hz, its honk
 taken out around 450Hz and the rumble under 45Hz cut.  6dB louder than the
 Feet's thump to the ear, and deeper.
+
+**Claps** and **Spoons**: the Feet's pattern, played the same way -- the kick
+pedal's on the beat, taps on the upbeat and the predown, blowing filling in
+the preup and having everything land harder, and the other three pedals over
+it all -- but hands, or a pair of metal spoons, and every part a
+[recording](#the-feets-recordings):
+
+| | Claps | Spoons |
+|---|---|---|
+| kick (2) | low claps | muted spoons, with a floor punch under them |
+| taps | fingertip claps | muted spoons |
+| the breath's fill | fingertip claps | resonant spoons |
+| snare (1) | regular claps | resonant spoons |
+| ride (3) | resonant claps | floor punches |
+| hihat (4) | floor slaps | cabinet taps |
+
+The predown's tap is softer than the upbeat's.  The Grid Hat over them is
+their tap.
+
+<a name="the-feets-recordings"></a>**The Feet's recordings**: claps, spoons,
+slaps and taps I recorded, each hit a dozen or so times from soft to hard.
+`feet-extras-sf2.py` makes them a soundfont: each sound's hits in order of how
+hard, whatever order I played them in, less the few that didn't go with the
+rest of their series; velocity 1 the softest hit and 127 the hardest, each
+velocity the hit that far along, so harder is another recording and not only
+louder; and each turned up or down to be as loud as every other sound at that
+velocity, by Zwicker loudness -- ISO 532-1's method for sounds that change, at
+the hit's loudest moment -- 40 phons from velocity 1 to 127.  A firm hit is
+about as loud as the Feet's own tap, and no two hits are quite alike: each is
+a few velocities harder or softer than it was played, which is another
+recording.  A spoon's click is over in a millisecond, and would have to be over
+full scale to be as loud as a clap hit hard: past about velocity 100 the spoons
+get harder but no louder.  The soundfont isn't in git: see [On a new
+computer](#on-a-new-computer-the-feets-recordings).  Without it the Feet's
+pedals are their old taps and `J` and `L` do nothing.
 
 **Bare Feet**: barefoot on a wooden floor, fitted to recordings of it, each
 sound played eight times: the kick (2, with downbeat) a heel, and softly a
@@ -1604,6 +1651,38 @@ each other are thrown out, so leave a second or more between them.  How it goes
 from hits to a sound at every velocity is at the top of `dtx500-sf2.py`.  Copy
 what's new back to the Drive folder, and never delete what's there: remaking it
 means playing every pedal again.
+
+### On a new computer: the Feet's recordings
+
+The Feet's other pedals, the Claps and the Spoons play
+`samples/feet-extras/feet-extras.sf2` (30MB), or `$JAMMER_FEET_SOUNDFONT`; with
+it the startup log has `loaded soundfont
+.../samples/feet-extras/feet-extras.sf2`.  They're my own recordings, so unlike
+the Yamahas' they could be handed out, but `samples/` isn't in git and
+`Jammer.app` doesn't carry them.  It's in the `feet-extras` folder in my Google
+Drive, with what it's built from:
+
+```
+$ mkdir -p samples/feet-extras
+$ cp "<Drive>/electronic-instruments/feet-extras/feet-extras.sf2" \
+     samples/feet-extras/
+```
+
+To rebuild it, copy `session1-2027-01-01.flac`, the recording, and
+`loudness.json`, its hits' loudness, which otherwise takes a few minutes to
+measure again:
+
+```
+$ python3 -m venv /tmp/feet-venv
+$ /tmp/feet-venv/bin/pip install numpy soundfile mosqito matplotlib
+$ /tmp/feet-venv/bin/python feet-extras-sf2.py --report --audition
+```
+
+`--audition` also renders each sound from soft to hard, to listen to.  Which
+sound is on which of a kit's parts is `KITS`, at the top of
+`feet-extras-sf2.py`, and where each sound is in the recording `SECTIONS`; the
+soundfont also has every sound on its own, as bank 102's programs.  Another
+sound is another recording and another line in each.
 
 ### Jammer.app, releases and tests
 

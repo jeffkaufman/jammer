@@ -219,11 +219,29 @@
 #define KIT_DTX_68 24
 #define KIT_DTX_69 25
 #define KIT_DTX_70 26
-#define N_KITS     27
+// The Claps and the Spoons: played as the Feet are -- a kick, taps on the
+// grid around it that blowing fills out, and the other pedals -- but every
+// part a recording of mine (FEET_BANK, common.h; feet_sample): hands, and
+// a pair of metal spoons.
+#define KIT_CLAPS  27
+#define KIT_SPOONS 28
+#define N_KITS     29
 
+// Whether the kit is all recordings, played as the Feet are.
+static inline bool kit_is_sampled(int kit) {
+  return kit == KIT_CLAPS || kit == KIT_SPOONS;
+}
+
+// Whether the kit plays the Feet's pattern (feet_tick, feet_pedal).
 static inline bool kit_is_feet(int kit) {
   return kit == KIT_FEET || kit == KIT_STOMPY_FEET || kit == KIT_BARE_FEET ||
-    kit == KIT_HAND_DRUMS;
+    kit == KIT_HAND_DRUMS || kit_is_sampled(kit);
+}
+
+// Whether the kit has a preset in FEET_BANK: the recorded kits, and the Feet
+// and the Stompy Feet, for their snare, ride and hihat pedals.
+static inline bool kit_has_samples(int kit) {
+  return kit_is_sampled(kit) || kit == KIT_FEET || kit == KIT_STOMPY_FEET;
 }
 
 // Whether the kit is fluidsynth's percussion, which arpeggiate_drum and
@@ -240,7 +258,8 @@ static inline bool kit_only_pedals(int kit) {
 
 // The soundfont bank the kit's sounds are in.
 static inline int kit_bank(int kit) {
-  return kit_only_pedals(kit) ? DTX_BANK : PERCUSSION_BANK;
+  return kit_only_pedals(kit) ? DTX_BANK :
+    kit_has_samples(kit) ? FEET_BANK : PERCUSSION_BANK;
 }
 
 // The percussion sets, bank 128.  Everything used to come out of Standard,
@@ -334,8 +353,9 @@ static const DrumKit KITS[N_KITS] = {
                  MIDI_DRUM_OUT_CLOSED_HIHAT, 0.60, 0.54, 0.82,
                  PROG_SYNTH_DRUM, 120, 0.81, 0.33},
 
-  // Never played: the Feet are the Mac's own.  The drum channel's left on
-  // Standard, so it's somewhere sensible if a note did reach it.
+  // The Feet are the Mac's own, but for their snare, ride and hihat
+  // pedals, which are recordings: FEET_BANK's program 0 (feet_sample), or
+  // without its soundfont the Standard set, which nothing then plays.
   [KIT_FEET] = {PERC_STANDARD, MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM,
                 MIDI_DRUM_OUT_CLOSED_HIHAT, 1.41, 0.81, 1.0,
                 NO_PITCHED_KICK, 0, 0.81, 0.59},
@@ -357,6 +377,13 @@ static const DrumKit KITS[N_KITS] = {
   [KIT_DTX_68] = DTX_KIT(68),
   [KIT_DTX_69] = DTX_KIT(69),
   [KIT_DTX_70] = DTX_KIT(70),
+  // FEET_BANK's programs 1 and 2; feet_sample plays their parts.
+  [KIT_CLAPS] = {1, MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM,
+                 MIDI_DRUM_OUT_CLOSED_HIHAT, 1, 1, 1, NO_PITCHED_KICK, 0, 1,
+                 1},
+  [KIT_SPOONS] = {2, MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM,
+                  MIDI_DRUM_OUT_CLOSED_HIHAT, 1, 1, 1, NO_PITCHED_KICK, 0, 1,
+                  1},
   // Never played either, but the Grid Hat's: the Standard set's hat.
   [KIT_NONE] = {PERC_STANDARD, MIDI_DRUM_OUT_KICK_2, MIDI_DRUM_OUT_RIM,
                 MIDI_DRUM_OUT_CLOSED_HIHAT, 1.41, 0.81, 1.0,
@@ -371,6 +398,11 @@ static const DrumKit KITS[N_KITS] = {
 // headless checks), so there the kit isn't on the keys and isn't the default.
 static void (*feet_hook)(int kind, double hard, double level,
                          bool on_grid) = NULL;
+
+// Whether FEET_BANK's soundfont is there (common.h), for the Feet's other
+// pedals and the recorded kits.  Without it the Feet's pedals are the Mac's
+// own taps, and the recorded kits aren't on their keys.
+static bool feet_samples = false;
 
 // The last few kicks' velocities, for the Feet's taps (feet_pedal).
 #define FEET_KICKS 4
@@ -733,12 +765,32 @@ static bool drum_only_pedals(void) {
   return true;
 }
 
-// Whichever of the Feet kits is on, the first of them, or KIT_NONE.
+// Whichever of the Feet kits that are the Mac's own sound is on, the first
+// of them, or KIT_NONE.
 static int drum_feet_kit(void) {
   for (int layer = 0; layer < MAX_VOICES; layer++) {
-    if (kit_is_feet(layer_kit(layer))) return layer_kit(layer);
+    int kit = layer_kit(layer);
+    if (kit_is_feet(kit) && !kit_is_sampled(kit)) return kit;
   }
   return KIT_NONE;
+}
+
+static bool drum_has_sampled_kit(void) {
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    if (kit_is_sampled(layer_kit(layer))) return true;
+  }
+  return false;
+}
+
+// Whether the Feet's snare, ride and hihat pedals are sounds of their own,
+// recordings, played over the taps rather than in place of them: so the
+// hihat pedal doesn't take the taps over (pedals_have_the_beat), and isn't
+// taken for one of them a little late.  With the recordings there, on
+// every kit that plays the Feet's pattern but the Bare Feet and the Hand
+// Drums, whose pedals are their own slaps.
+static bool feet_pedals_are_extras(void) {
+  int kit = drum_feet_kit();
+  return feet_samples && kit != KIT_BARE_FEET && kit != KIT_HAND_DRUMS;
 }
 
 /* Anything mentioned here should be initialized in voices_reset */
@@ -2283,6 +2335,7 @@ float estimate_tempo_helper(uint64_t current_time, bool consider_high) {
 
 
 void estimate_tempo(uint64_t current_time, int note_in) {
+  uint64_t beat_was = current_beat_ns;
   current_beat_ns = 0;
 
   float best_bpm = estimate_tempo_helper(current_time, /*consider_high=*/ false);
@@ -2291,6 +2344,10 @@ void estimate_tempo(uint64_t current_time, int note_in) {
   }
 
   if (best_bpm <= 0) {
+    // A pedal other than the kick that fits no tempo is a hit between the
+    // beats, not the end of them: the beat the kick's keeping carries on,
+    // and the Feet's taps and the Grid Hat with it.
+    if (note_in != MIDI_DRUM_IN_KICK) current_beat_ns = beat_was;
     if (drum_chooses_notes) {
       arpeggiate(0, current_time, /*drone=*/false, /*running=*/false);
     }
@@ -2951,7 +3008,7 @@ static void toggle_extra_kit(int kit) {
     return;
   }
   extra[spare] = kit;
-  if (kit_plays_notes(kit)) {
+  if (kit_plays_notes(kit) || kit_has_samples(kit)) {
     choose_voice(layer_channel(CHANNEL_DRUM, spare + 1), kit_bank(kit),
                  KITS[kit].program);
   }
@@ -3049,6 +3106,12 @@ void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
     case 'V': pick_drum_kit(KIT_DTX_68); return;
     case 'B': pick_drum_kit(KIT_DTX_69); return;
     case 'N': pick_drum_kit(KIT_DTX_70); return;
+    // The drum has no use for DOWN BEAT's and VEL's keys, which it always
+    // has on, or for UP HIGH's, CLIPPED's and SHORTER's, which it never
+    // does: they're for kits.
+    case 'J': if (feet_samples) pick_drum_kit(KIT_CLAPS); return;
+    case 'L': if (feet_samples) pick_drum_kit(KIT_SPOONS); return;
+    case ';': case '\'': case '.': return;
     }
   }
 
@@ -3393,7 +3456,7 @@ void handle_feet(unsigned int mode, unsigned int note_in, unsigned int val) {
   // it takes the rest of the beat over, above, but doesn't play it again.
   bool late_hat = note_in == MIDI_DRUM_IN_HIHAT &&
     now() - auto_hat_ns < AUTO_HAT_PEDAL_MS * 1000000ULL;
-  if (!late_hat) feet_pedal(note_in, val, now());
+  if (!late_hat || feet_pedals_are_extras()) feet_pedal(note_in, val, now());
   kit_pedal(note_in, val, late_hat);
   count_drum_hit(note_in);
   if (drum_chooses_notes ||
@@ -3771,6 +3834,8 @@ static double feet_hard(void);
 static double feet_vel_level(double velocity);
 static double bare_force(double velocity);
 static int bare_base(void);
+static int feet_sample_velocity(double level, double hard);
+#define FEET_NOTE_TAP 42
 #define BARE_AUTO_HAT 0.5  // -6dB: see bare_force
 
 void breath_hat_tick(void) {
@@ -3828,6 +3893,15 @@ void breath_hat_tick(void) {
   // Over the Feet, their hat: a toe's tap, the hihat pedal's, as if hit
   // this hard -- the hardest as a firm 100 -- and landing as hard as the
   // breath has every step.
+  if (kit_is_sampled(c->drum_voice)) {
+    // Over a recorded kit, its tap.
+    double as_hit = velocity * FEET_VEL_FULL / HAT_HARDEST;
+    if (as_hit < 1) return;
+    send_midi(MIDI_ON, FEET_NOTE_TAP,
+              feet_sample_velocity(feet_vel_level(as_hit), feet_hard()),
+              CHANNEL_HAT);
+    return;
+  }
   if (kit_is_feet(c->drum_voice) && feet_hook) {
     double as_hit = velocity * FEET_VEL_FULL / HAT_HARDEST;
     if (as_hit < 1) return;
@@ -3867,7 +3941,8 @@ int feet_jig;
 uint64_t feet_last_step_ns;  // when the last step it played was due
 
 static bool feet_playing(void) {
-  return c->on[ENDPOINT_DRUM] && drum_feet_kit() != KIT_NONE;
+  return c->on[ENDPOINT_DRUM] &&
+    (drum_feet_kit() != KIT_NONE || drum_has_sampled_kit());
 }
 
 static double feet_hard(void) {
@@ -3955,16 +4030,88 @@ static double feet_kick_velocity(void) {
   return sum / n;
 }
 
+// The recorded kits' parts, and the Feet's pedals': notes in FEET_BANK's
+// presets (feet-extras-sf2.py's KITS).  The kick, the tap on the grid's
+// upbeat and predown, the fill on its preup, and the snare, ride and hihat
+// pedals.  (FEET_NOTE_TAP's above, for the Grid Hat.)
+#define FEET_NOTE_KICK 36
+#define FEET_NOTE_FILL 43
+#define FEET_NOTE_SNARE 37
+#define FEET_NOTE_RIDE 51
+#define FEET_NOTE_HIHAT 46
+// The soundfont has every part as loud as every other at the same velocity,
+// by Zwicker loudness, and 40 phons from velocity 1 to 127
+// (feet-extras-sf2.py's RANGE_PHON), each velocity its own recording, a
+// harder hit for a harder one.  So a step's level and how hard it lands are
+// a velocity: a firm 100 for a level of 1, and a stomp as much louder as the
+// Feet's is (feet.h's FEET_STOMP_LOUDER).
+#define FEET_SAMPLE_DB_PER_VEL (40.0 / 126)
+#define FEET_SAMPLE_STOMP_DB 5.1
+// The predown's tap against the upbeat's, softer, as the Feet's is duller.
+#define FEET_SAMPLE_PREDOWN 0.7
+// How far a step's velocity wanders, each way.
+#define FEET_SAMPLE_VARY 4
+
+static int feet_sample_velocity(double level, double hard) {
+  if (level <= 0) return 0;
+  double v = FEET_VEL_FULL +
+    (20 * log10(level) + FEET_SAMPLE_STOMP_DB * hard) / FEET_SAMPLE_DB_PER_VEL;
+  return v < 1 ? 1 : v > 127 ? 127 : (int)(v + 0.5);
+}
+
+// A part, on every recorded kit that's on; and a pedal's on the Feet or the
+// Stompy Feet too, once for the two of them, since it's the same sound.
+static void feet_sample(int note, double level, double hard) {
+  int velocity = feet_sample_velocity(level, hard);
+  if (!feet_samples || velocity < 1) return;
+  // No two alike, as a player's aren't: a little harder or softer, which is
+  // another recording as well as another level.
+  static uint32_t seed = 12345;
+  seed = seed * 1664525u + 1013904223u;
+  velocity += (int)(seed >> 16) % (2 * FEET_SAMPLE_VARY + 1) - FEET_SAMPLE_VARY;
+  velocity = velocity < 1 ? 1 : velocity > 127 ? 127 : velocity;
+  bool pedal = note == FEET_NOTE_SNARE || note == FEET_NOTE_RIDE ||
+    note == FEET_NOTE_HIHAT;
+  bool feet_done = false;
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    int kit = layer_kit(layer);
+    if (!kit_is_sampled(kit)) {
+      if (!pedal || feet_done || !kit_has_samples(kit)) continue;
+      feet_done = true;
+    }
+    send_midi(MIDI_ON, note, velocity,
+              layer_channel(note == FEET_NOTE_KICK ? CHANNEL_KICK
+                                                   : CHANNEL_DRUM, layer));
+  }
+}
+
 void feet_pedal(int note_in, int velocity, uint64_t current_time) {
-  if (!feet_playing() || !feet_hook) return;
+  if (!feet_playing()) return;
   int kind = note_in == MIDI_DRUM_IN_KICK ? FEET_THUMP :
              note_in == MIDI_DRUM_IN_HIHAT ? FEET_TAP :
              note_in == MIDI_DRUM_IN_SNARE ? FEET_TAP_LOW :
              note_in == MIDI_DRUM_IN_CRASH ? FEET_TAP_LOWER : -1;
   if (kind < 0 || velocity <= 0) return;
+  bool extras = feet_pedals_are_extras();
   if (kind == FEET_THUMP) {
     feet_kick_vels[feet_kicks++ % FEET_KICKS] = velocity;
     if (!c->downbeat[ENDPOINT_DRUM]) return;
+  }
+  // The recorded kits' part, and with the recordings the Feet's pedals'.
+  if (kind == FEET_THUMP || extras) {
+    feet_sample(kind == FEET_THUMP ? FEET_NOTE_KICK :
+                kind == FEET_TAP ? FEET_NOTE_HIHAT :
+                kind == FEET_TAP_LOW ? FEET_NOTE_SNARE : FEET_NOTE_RIDE,
+                feet_vel_level(velocity),
+                fmin(1, feet_hard() + feet_vel_hard(velocity)));
+  }
+  // The grid mustn't play a step of its own on top of the kick, or of a
+  // pedal that's one of its taps.
+  if (kind == FEET_THUMP || !extras) feet_last_step_ns = current_time;
+  // And the Mac's own: the kick, and without the recordings the rest.
+  if (drum_feet_kit() == KIT_NONE || !feet_hook) return;
+  if (kind != FEET_THUMP && extras) return;
+  if (kind == FEET_THUMP) {
     // With the Feet and the Stompy Feet both on, both their kicks; the rest
     // of their steps are the same ones.
     if (drum_has_kit(KIT_STOMPY_FEET)) {
@@ -3991,15 +4138,12 @@ void feet_pedal(int note_in, int velocity, uint64_t current_time) {
     feet_hook(kind, fmin(1, feet_hard() + feet_vel_hard(velocity)),
               feet_vel_level(velocity) * mac_gain(ENDPOINT_DRUM), false);
   }
-  // The grid mustn't play a step of its own on top of it.
-  feet_last_step_ns = current_time;
 }
 
 // The taps, on the grid.
 void feet_tick(void) {
   uint64_t t = now(), beat, origin;
-  if (!feet_playing() || !feet_hook ||
-      !breath_grid(t, t, &beat, &origin)) {
+  if (!feet_playing() || !breath_grid(t, t, &beat, &origin)) {
     feet_live = false;
     return;
   }
@@ -4031,8 +4175,9 @@ void feet_tick(void) {
   feet_last_step_ns = step_ns;
   // The downbeat's the pedal's own, feet_pedal: a late one comes after the
   // grid's got there, and its step waits for it.  And the rest are the
-  // pedals' too, once they've played one of them this beat.
-  if (k == 0 || pedals_have_the_beat()) return;
+  // pedals' too, once they've played one of them this beat -- unless the
+  // pedals are sounds of their own, over the taps.
+  if (k == 0 || (pedals_have_the_beat() && !feet_pedals_are_extras())) return;
   // The upbeat's a toe's bright tap; the preup and predown duller.
   bool upbeat = at[k] == upbeat_subbeat();
   double level = drum_step_level(
@@ -4041,6 +4186,15 @@ void feet_tick(void) {
     c->pre_unique[ENDPOINT_DRUM]);
   if (level <= 0) return;
   double velocity = feet_kick_velocity();
+  auto_hat_ns = t;
+  // The recorded kits: a tap on the upbeat and a softer one on the predown,
+  // and the fill on the preup.
+  bool preup = at[k] == preup_subbeat();
+  feet_sample(preup ? FEET_NOTE_FILL : FEET_NOTE_TAP,
+              (upbeat || preup ? 1 : FEET_SAMPLE_PREDOWN) * level *
+              feet_vel_level(velocity),
+              fmin(1, feet_hard() + feet_vel_hard(velocity)));
+  if (drum_feet_kit() == KIT_NONE || !feet_hook) return;
   if (bare_base() >= 0) {
     bool predown = !upbeat && at[k] != preup_subbeat();
     feet_hook(bare_base() + (upbeat ? BARE_HIHAT : BARE_KICK),
