@@ -3896,22 +3896,22 @@ static void hat_for(int ms) {
   }
 }
 
-// The jaw harp's voice keys are its own: the four that work kept where they
-// were, and the rest what suits it at its pitch, each at its own volume.
+// The jaw harp's voice keys are its own: the three that work kept where they
+// were, Charang at its own volume, and the rest empty.
 static void test_jawharp_voices() {
   full_reset();
   midi_tap = tap_midi;
   select_ep("Q");
-  const char* keep[] = {"S", "V", "B", "N"};
-  const int keep_programs[] = {38, 67, 81, 87};
-  for (int i = 0; i < 4; i++) {
+  const char* keep[] = {"S", "V", "B"};
+  const int keep_programs[] = {38, 67, 81};
+  for (int i = 0; i < 3; i++) {
     press(keep[i]);
     CHECK(c->voices[ENDPOINT_JAWHARP] == keep_programs[i] && lit(keep[i]),
           "%s should still be program %d on the jaw harp", keep[i],
           keep_programs[i]);
   }
   press("A");
-  CHECK(c->voices[ENDPOINT_JAWHARP] == 84 && lit("A") && !lit("N") &&
+  CHECK(c->voices[ENDPOINT_JAWHARP] == 84 && lit("A") && !lit("B") &&
         strcmp(key_current_label(key_for_cap("A")), "Charang") == 0,
         "A should be Charang on the jaw harp");
   // At its own volume, not voices.h's default.
@@ -3923,16 +3923,9 @@ static void test_jawharp_voices() {
     }
   }
   CHECK(volume == 109, "Charang should be at volume 109, not %d", volume);
-  press("M");
-  CHECK(c->voices[ENDPOINT_JAWHARP] == 86, "M should be Fifths Lead");
 
-  // Most sit higher, as if OCT+ had been pressed: SynBass 1 once, which lifts
-  // an E1 (28) an octave and leaves a G1 (31) be, and Fifths Lead five times.
-  CHECK(endpoint_note(28, ENDPOINT_JAWHARP) == 28 + 24 + 12 &&
-        endpoint_note(31, ENDPOINT_JAWHARP) == 31 + 24,
-        "Fifths Lead should be five OCT+ presses up, not %d and %d",
-        endpoint_note(28, ENDPOINT_JAWHARP), endpoint_note(31,
-                                                          ENDPOINT_JAWHARP));
+  // SynBass 1 sits higher, as if OCT+ had been pressed once, which lifts an
+  // E1 (28) an octave and leaves a G1 (31) be.
   press("S");
   CHECK(endpoint_note(28, ENDPOINT_JAWHARP) == 40 &&
         endpoint_note(31, ENDPOINT_JAWHARP) == 31,
@@ -3956,11 +3949,14 @@ static void test_jawharp_voices() {
         "CHORD should still move Bari Sax up, as it did");
   c->chord[ENDPOINT_JAWHARP] = false;
 
-  // D and Z are empty on the jaw harp: they do nothing, and draw dead.
-  press("D");
-  CHECK(c->voices[ENDPOINT_JAWHARP] == 67 && key_is_dead(key_for_cap("D")) &&
-        key_is_dead(key_for_cap("Z")),
-        "D and Z should be empty on the jaw harp");
+  // The rest are empty on the jaw harp: they do nothing, and draw dead.
+  const char* empty[] = {"D", "F", "G", "H", "Z", "X", "C", "N", "M"};
+  for (int i = 0; i < 9; i++) {
+    press(empty[i]);
+    CHECK(c->voices[ENDPOINT_JAWHARP] == 67 &&
+          key_is_dead(key_for_cap(empty[i])),
+          "%s should be empty on the jaw harp", empty[i]);
+  }
 
   // Every other endpoint keeps the usual voices.
   select_ep("W");

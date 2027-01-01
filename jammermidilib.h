@@ -578,22 +578,22 @@ static int drone_volume(int endpoint, int voice) {
 // with PULSE, so what works there is what starts fast and has bite above
 // the fundamental -- which the usual voice keys mostly don't: Pan Flute and
 // Drawbar are slow to start, Vox Lead and Rock Organ are mud down there, and
-// the plucked and struck ones die away.  Bari Sax, Saw Lead, Bass Lead and
-// SynBass 1 stay where they are; the rest are what rendering every program
-// at the jaw harp's notes turned up as starting within about 70ms, holding
-// through the beat, and carrying above 300Hz.
+// the plucked and struck ones die away.  Bari Sax, Saw Lead and SynBass 1 stay
+// where they are; Charang is from rendering every program at the jaw harp's
+// notes, for what starts within about 70ms, holds through the beat, and
+// carries above 300Hz.
 //
-// Most sit higher than the jaw harp's own C1-B1: `octave` is how many
-// presses of OCT+ each has built in, on top of any made on the key -- one
-// lifts the notes under F#1 an octave, as OCT+ does on the jaw harp.  And
-// `chord` is how far CHORD takes each up, in semitones: two octaves, as for
-// every other endpoint, for the two that haven't been moved; one, or none,
-// for those that have.
+// SynBass 1 and Saw Lead sit higher than the jaw harp's own C1-B1: `octave`
+// is how many presses of OCT+ each has built in, on top of any made on the
+// key -- one lifts the notes under F#1 an octave, as OCT+ does on the jaw
+// harp.  And `chord` is how far CHORD takes each up, in semitones: two
+// octaves, as for every other endpoint, for the two that haven't been moved;
+// one, or none, for those that have.
 //
-// Each new one's channel volume matches Bari Sax, by perceived loudness at
-// stage volume, as the jaw harp plays it, where it plays it; the kept ones,
-// -1 here, keep voices.h's, and sit under Bari Sax as they did.  D and Z are
-// empty.
+// Charang's channel volume matches Bari Sax, by perceived loudness at stage
+// volume, as the jaw harp plays it, where it plays it; the others, -1 here,
+// keep voices.h's, and sit under Bari Sax as they did.  The other voice keys
+// are empty.
 static const struct {
   char note;
   int program;
@@ -604,15 +604,8 @@ static const struct {
 } JAWHARP_VOICES[] = {
   {'A',  84, "Charang",        109, 0, 24},
   {'S',  38, "SynBass\n1",      -1, 1, 12},
-  {'F',  29, "Drive\nGuitar",    68, 1, 12},
-  {'G',  30, "Fuzz\nGuitar",     68, 1, 12},
-  {'H',  62, "Synth\nBrass 1",   97, 1,  0},
-  {'X',  70, "Bassoon",          75, 1,  0},
-  {'C',  66, "Tenor\nSax",       81, 1, 12},
   {'V',  67, "Bari\nSax",        -1, 0, 24},
   {'B',  81, "Saw\nLead",        -1, 1,  0},
-  {'N',  87, "Bass\nLead",       -1, 1, 12},
-  {'M',  86, "Fifths\nLead",    124, 5,  0},
 };
 #define N_JAWHARP_VOICES \
   ((int)(sizeof(JAWHARP_VOICES) / sizeof(JAWHARP_VOICES[0])))

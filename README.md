@@ -652,14 +652,12 @@ fixed before, and is remembered.
 
 The jaw harp (`Q`) has voices of its own, since it plays down at C1-B1, struck
 again each beat with PULSE, where most of the usual ones are slow to start or
-mud: Charang `A`, SynBass 1 `S`, Drive Guitar `F`, Fuzz Guitar `G`, Synth Brass
-1 `H`, Bassoon `X`, Tenor Sax `C`, Bari Sax `V`, Saw Lead `B`, Bass Lead `N`,
-Fifths Lead `M`, with `D` and `Z` empty. All but Charang and Bari Sax sit
-higher, as if OCT+ had been pressed -- once, and five times for Fifths Lead --
-on top of any presses of your own, and CHORD takes each up its own way: two
-octaves, as everywhere else, for Charang and Bari Sax; one for SynBass 1, Drive
-and Fuzz Guitar, Tenor Sax and Bass Lead; none for the rest.  The new ones are
-levelled to Bari Sax, by perceived loudness where they play (`JAWHARP_VOICES`
+mud: Charang `A`, SynBass 1 `S`, Bari Sax `V` and Saw Lead `B`, with the rest
+of the voice keys empty.  SynBass 1 and Saw Lead sit higher, as if OCT+ had
+been pressed once, on top of any presses of your own, and CHORD takes each up
+its own way: two octaves, as everywhere else, for Charang and Bari Sax; one
+for SynBass 1; none for Saw Lead.  Charang is levelled to Bari Sax, by
+perceived loudness where they play (`JAWHARP_VOICES`
 in `jammermidilib.h`).
 
 ### The Keyboard
