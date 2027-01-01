@@ -299,8 +299,9 @@ vel are for fluidsynth's kits; the Feet leave them be.
 **Stompy Feet**: the Feet, taps and all, but the kick's heel comes down on a
 stomp board -- a hardwood top on a hollow box -- miked and EQ'd towards a bass
 drum: the box's short boom around 85Hz, a low shelf up under 110Hz, its honk
-taken out around 450Hz and the rumble under 45Hz cut.  6dB louder than the
-Feet's thump to the ear, and deeper.
+taken out around 450Hz and the rumble under 45Hz cut.  Every part of it is
+3dB louder than the Feet's, the kick to the ear (`STOMPY_LOUDER_DB` in
+`jammermidilib.h`), and the kick's deeper.
 
 **Claps** and **Spoons**: the Feet's pattern, played the same way -- the kick
 pedal's on the beat, taps on the upbeat and the predown, blowing filling in
@@ -319,6 +320,13 @@ it all -- but hands, or a pair of metal spoons, and every part a
 
 The predown's tap is softer than the upbeat's.  The Grid Hat over them is
 their tap.
+
+The Feet, the Claps and the Spoons are all 7dB quieter than they were made, and
+every other kit but the Stompy Feet, which go by the Feet, 7dB louder, by ear,
+so those three are 14dB under the rest (`FEET_KITS_TRIM_DB` in
+`jammermidilib.h`, and `DRUM_LEVEL` in `macapi.h` for all of them). Only the
+level: a pedal hit as hard still plays the same recording. Where the kits are
+compared here, it's as they were made, before that.
 
 <a name="the-feets-recordings"></a>**The Feet's recordings**: claps, spoons,
 slaps and taps I recorded, each hit a dozen or so times from soft to hard.

@@ -38,7 +38,8 @@
 //           taken out around 450Hz, and the rumble under 45Hz, which the
 //           shelf would otherwise bring up with the rest, taken out
 //           altogether.  6dB louder than the thump, by perceived
-//           loudness, and as much louder again stomped.
+//           loudness, which STOMPY_BOARD_DB (jammermidilib.h) takes
+//           back off, and as much louder again stomped.
 //
 // And the Bare Feet's, below (bare_start), which are their own.
 //

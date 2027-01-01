@@ -244,6 +244,23 @@ static inline bool kit_has_samples(int kit) {
   return kit_is_sampled(kit) || kit == KIT_FEET || kit == KIT_STOMPY_FEET;
 }
 
+// How far under the rest a kit is, in dB: the Feet, the Claps and the Spoons.
+// They were too loud by 7 against the piano and the Wind, by ear, in the mix
+// of a recording, and the other kits too quiet by 7, which is in DRUM_LEVEL
+// (macapi.h) and so has to come back off these.  The Mac's own steps take it in
+// their level (feet_gain), and the recordings on their channels
+// (kit_trim_hook), not as velocity, which would be a softer hit's recording.
+#define FEET_KITS_TRIM_DB (-14.0)
+// The Stompy Feet are the Feet, every part this much louder.  Their kick's
+// board was made louder than the Feet's thump, and STOMPY_BOARD_DB takes that
+// off, by perceived loudness, so it's as much over the thump as the rest is.
+#define STOMPY_LOUDER_DB 3.0
+#define STOMPY_BOARD_DB (-6.3)
+static inline double kit_trim_db(int kit) {
+  if (kit == KIT_STOMPY_FEET) return FEET_KITS_TRIM_DB + STOMPY_LOUDER_DB;
+  return kit == KIT_FEET || kit_is_sampled(kit) ? FEET_KITS_TRIM_DB : 0;
+}
+
 // Whether the kit is fluidsynth's percussion, which arpeggiate_drum and
 // kit_pedal play, rather than something of its own.
 static inline bool kit_plays_notes(int kit) {
@@ -941,6 +958,9 @@ static void (*breath_gain_hook)(double gain) = NULL;
 // And how much louder the drum's fluidsynth kit plays for the breath, with
 // BREATH HARD on (kit_gain).
 static void (*kit_gain_hook)(double gain) = NULL;
+// And a kit's own level, kit_trim_db, for the drum channel it's on, and the
+// kick's and, for the drum's own, the Grid Hat's with it.
+static void (*kit_trim_hook)(int channel, double db) = NULL;
 void update_breath_fx(void);
 bool allow_all_drums_downbeat;
 bool drum_chooses_notes;
@@ -1373,6 +1393,7 @@ void select_drum_kit(int kit) {
   choose_voice(CHANNEL_DRUM, kit_bank(kit), k->program);
   // The Grid Hat plays the kit's own hat, to blend with it.
   choose_voice(CHANNEL_HAT, kit_bank(kit), k->program);
+  if (kit_trim_hook) kit_trim_hook(CHANNEL_DRUM, kit_trim_db(kit));
   update_breath_fx();  // how much harder blowing has it play (kit_gain)
 
   end_pitched_kick();
@@ -1769,6 +1790,12 @@ static double mac_gain(int endpoint) {
   double volume = MAC_GAIN_VOLUME + c->volume_deltas[endpoint];
   volume = fmax(0, fmin(MIDI_MAX, volume));
   return pow(volume / MAC_GAIN_VOLUME, 2);
+}
+
+// And for a step of one of the Feet kits that are the Mac's own sound, with
+// the kit's trim.
+static double feet_gain(int kit) {
+  return mac_gain(ENDPOINT_DRUM) * pow(10, kit_trim_db(kit) / 20);
 }
 
 // With BREATH HARD, a fluidsynth kit's notes go up in velocity the harder
@@ -3011,6 +3038,9 @@ static void toggle_extra_kit(int kit) {
   if (kit_plays_notes(kit) || kit_has_samples(kit)) {
     choose_voice(layer_channel(CHANNEL_DRUM, spare + 1), kit_bank(kit),
                  KITS[kit].program);
+    if (kit_trim_hook) {
+      kit_trim_hook(layer_channel(CHANNEL_DRUM, spare + 1), kit_trim_db(kit));
+    }
   }
 }
 
@@ -3907,11 +3937,11 @@ void breath_hat_tick(void) {
     if (as_hit < 1) return;
     if (bare_base() >= 0) {
       feet_hook(bare_base() + BARE_HIHAT, bare_force(as_hit),
-                BARE_AUTO_HAT * mac_gain(ENDPOINT_DRUM), true);
+                BARE_AUTO_HAT * feet_gain(c->drum_voice), true);
       return;
     }
     feet_hook(FEET_TAP, feet_hard(),
-              feet_vel_level(as_hit) * mac_gain(ENDPOINT_DRUM), true);
+              feet_vel_level(as_hit) * feet_gain(c->drum_voice), true);
     return;
   }
   const DrumKit* kit = &KITS[c->drum_voice];
@@ -4118,25 +4148,27 @@ void feet_pedal(int note_in, int velocity, uint64_t current_time) {
       kind = FEET_BOARD;
       if (drum_has_kit(KIT_FEET)) {
         feet_hook(FEET_THUMP, fmin(1, feet_hard() + feet_vel_hard(velocity)),
-                  feet_vel_level(velocity) * mac_gain(ENDPOINT_DRUM), false);
+                  feet_vel_level(velocity) * feet_gain(KIT_FEET), false);
       }
     }
   }
+  double gain = kind == FEET_BOARD
+    ? feet_gain(KIT_STOMPY_FEET) * pow(10, STOMPY_BOARD_DB / 20)
+    : feet_gain(drum_feet_kit());
   if (bare_base() >= 0) {
-    feet_hook(bare_kind(kind), bare_force(velocity), mac_gain(ENDPOINT_DRUM),
-              false);
+    feet_hook(bare_kind(kind), bare_force(velocity), gain, false);
   } else if (kind == FEET_TAP_LOW) {
     // The snare: half its own tap and half the Bare Feet's slap, as loud
     // together as the tap alone, and the slap following it louder
     // stomped.
     double hard = fmin(1, feet_hard() + feet_vel_hard(velocity));
     feet_hook(kind, hard, FEET_SNARE_OWN * feet_vel_level(velocity) *
-              mac_gain(ENDPOINT_DRUM), false);
+              gain, false);
     feet_hook(FEET_BARE_SNARE, bare_force(velocity), FEET_SNARE_SLAP *
-              pow(FEET_SLAP_STOMP, hard) * mac_gain(ENDPOINT_DRUM), false);
+              pow(FEET_SLAP_STOMP, hard) * gain, false);
   } else {
     feet_hook(kind, fmin(1, feet_hard() + feet_vel_hard(velocity)),
-              feet_vel_level(velocity) * mac_gain(ENDPOINT_DRUM), false);
+              feet_vel_level(velocity) * gain, false);
   }
 }
 
@@ -4200,13 +4232,14 @@ void feet_tick(void) {
     feet_hook(bare_base() + (upbeat ? BARE_HIHAT : BARE_KICK),
               bare_force(velocity) - (upbeat ? 0 : BARE_LIGHT),
               (upbeat || predown ? BARE_AUTO_HAT : 1) * level *
-              mac_gain(ENDPOINT_DRUM), true);
+              feet_gain(drum_feet_kit()), true);
     auto_hat_ns = t;
     return;
   }
   feet_hook(upbeat ? FEET_TAP : FEET_TAP_SOFT,
             fmin(1, feet_hard() + feet_vel_hard(velocity)),
-            level * feet_vel_level(velocity) * mac_gain(ENDPOINT_DRUM), true);
+            level * feet_vel_level(velocity) * feet_gain(drum_feet_kit()),
+            true);
   auto_hat_ns = t;
 }
 

@@ -3352,6 +3352,7 @@ static void install_audio_hooks(void) {
   wind_hook = wind_set;
   breath_gain_hook = breath_gain_set;
   kit_gain_hook = kit_gain_set;
+  kit_trim_hook = kit_trim_set;
   music_hook = music_set;
 }
 

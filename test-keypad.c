@@ -4226,6 +4226,9 @@ static struct {
 static int n_feet_heard;
 static uint64_t feet_beat_ns;
 
+// The Feet's own level, under what their steps would otherwise be.
+#define FEET_TRIM pow(10, FEET_KITS_TRIM_DB / 20)
+
 static void feet_record(int kind, double hard, double level, bool on_grid) {
   (void)on_grid;
   if (n_feet_heard >= 64) return;
@@ -4317,7 +4320,7 @@ static void test_feet() {
   feet_subbeats(BREATH_FULL, false, 0, true, got);
   bool stomps = n_feet_heard > 0;
   for (int i = 0; i < n_feet_heard; i++) {
-    if (feet_heard[i].hard < 0.99 || feet_heard[i].level < 0.99) {
+    if (feet_heard[i].hard < 0.99 || feet_heard[i].level < 0.99 * FEET_TRIM) {
       stomps = false;
     }
   }
@@ -4385,8 +4388,8 @@ static void test_feet() {
   n_feet_heard = 0;
   handle_feet(MIDI_ON, MIDI_DRUM_IN_SNARE, 100);
   CHECK(n_feet_heard == 2 &&
-        fabs(feet_heard[0].level - FEET_SNARE_OWN) < 1e-9 &&
-        fabs(feet_heard[1].level - FEET_SNARE_SLAP) < 1e-9 &&
+        fabs(feet_heard[0].level - FEET_SNARE_OWN * FEET_TRIM) < 1e-9 &&
+        fabs(feet_heard[1].level - FEET_SNARE_SLAP * FEET_TRIM) < 1e-9 &&
         fabs(feet_heard[1].hard - BARE_FIRM) < 1e-9,
         "a firm snare should be its tap and the slap, equal to the ear");
   // The Stompy Feet: the same, but the kick on a board.
@@ -4482,7 +4485,7 @@ static void test_feet() {
   for (int v = 0; v < 3; v++) {
     n_feet_heard = 0;
     handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, vels[v]);
-    heard_level[v] = n_feet_heard ? feet_heard[0].level : -1;
+    heard_level[v] = n_feet_heard ? feet_heard[0].level / FEET_TRIM : -1;
     heard_hard[v] = n_feet_heard ? feet_heard[0].hard : -1;
   }
   CHECK(heard_level[0] > 0 && heard_level[0] < 0.4 &&
@@ -4503,9 +4506,9 @@ static void test_feet() {
   }
   // Four at 60, then feet_subbeats' three at 100: the last four, 60 and
   // three 100s, average 90.
-  CHECK(fabs(tap_level - pow(0.9, 1.5)) < 1e-6,
+  CHECK(fabs(tap_level - pow(0.9, 1.5) * FEET_TRIM) < 1e-6,
         "the taps should follow the last four kicks (%.3f, not %.3f)",
-        tap_level, pow(0.9, 1.5));
+        tap_level, pow(0.9, 1.5) * FEET_TRIM);
   // The drum's -/+ reach them, as they would a kit's channel volume.
   n_feet_heard = 0;
   feet_pedal(MIDI_DRUM_IN_HIHAT, 100, now());
@@ -4803,6 +4806,69 @@ static void test_kits_and_the_breath() {
   full_reset();
 }
 
+// The Feet, the Claps and the Spoons are FEET_KITS_TRIM_DB down, and no other
+// kit is: on the channels of whichever layer each is on, and in the Mac's own
+// steps, the Stompy Feet's too when the Feet are on with them.
+static double trim_told[MAX_VOICES];
+static void record_kit_trim(int channel, double db) {
+  CHECK(channel % SYNTH_CHANNELS == CHANNEL_DRUM,
+        "a kit's trim should be for a drum channel, not %d", channel);
+  trim_told[channel / SYNTH_CHANNELS] = db;
+}
+
+static void test_kit_trims() {
+  feet_hook = feet_record;
+  kit_trim_hook = record_kit_trim;
+  feet_samples = true;
+  full_reset();
+  for (int kit = 0; kit < N_KITS; kit++) {
+    bool quiet = kit == KIT_FEET || kit == KIT_CLAPS || kit == KIT_SPOONS;
+    trim_told[0] = 99;
+    select_drum_kit(kit);
+    double want = quiet ? FEET_KITS_TRIM_DB :
+      kit == KIT_STOMPY_FEET ? FEET_KITS_TRIM_DB + STOMPY_LOUDER_DB : 0;
+    CHECK(trim_told[0] == want,
+          "kit %d should be trimmed %.0fdB, not %.1f", kit, want,
+          trim_told[0]);
+  }
+  select_drum_kit(KIT_RIM);
+  voice_key_adds = true;
+  pick_drum_kit(KIT_CLAPS);
+  CHECK(trim_told[0] == 0 && trim_told[1] == FEET_KITS_TRIM_DB,
+        "the Claps over another kit should be the only one trimmed");
+  select_drum_kit(KIT_STOMPY_FEET);
+  n_feet_heard = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
+  double board = FEET_TRIM *
+    pow(10, (STOMPY_LOUDER_DB + STOMPY_BOARD_DB) / 20);
+  CHECK(n_feet_heard == 1 && fabs(feet_heard[0].level - board) < 1e-9,
+        "the Stompy Feet's kick should be at %.3f, not %.3f", board,
+        feet_heard[0].level);
+  // Without the recordings their other pedals are taps, and all 3dB over.
+  feet_samples = false;
+  n_feet_heard = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_HIHAT, 100);
+  CHECK(n_feet_heard == 1 && fabs(feet_heard[0].level / FEET_TRIM -
+                                  pow(10, STOMPY_LOUDER_DB / 20)) < 1e-9,
+        "the Stompy Feet's tap should be %.0fdB over the Feet's",
+        STOMPY_LOUDER_DB);
+  feet_samples = true;
+  select_drum_kit(KIT_FEET);
+  pick_drum_kit(KIT_STOMPY_FEET);
+  voice_key_adds = false;
+  n_feet_heard = 0;
+  handle_feet(MIDI_ON, MIDI_DRUM_IN_KICK, 100);
+  CHECK(n_feet_heard == 2 && feet_heard[0].kind == FEET_THUMP &&
+        fabs(feet_heard[0].level - FEET_TRIM) < 1e-9 &&
+        feet_heard[1].kind == FEET_BOARD &&
+        fabs(feet_heard[1].level - board) < 1e-9,
+        "with both on, each kick should be at its own kit's level");
+  kit_trim_hook = NULL;
+  feet_hook = NULL;
+  feet_samples = false;
+  full_reset();
+}
+
 // With their recordings (FEET_BANK) the Feet's snare, ride and hihat pedals
 // are sounds of their own, over the taps rather than in place of them; and
 // the Claps and the Spoons are the Feet's pattern, all recordings.
@@ -5044,8 +5110,21 @@ static void test_feet_sound() {
   CHECK(hi_same > 1.02 * lo_same && hi_same < 1.6 * lo_same,
         "the same step eight times should vary a little (%.4f to %.4f)",
         lo_same, hi_same);
-  // The Stompy Feet's board: deeper than the thump, but no louder to the
-  // ear, and it doesn't ring on either -- a short boom, not a drum's.
+  // The Stompy Feet's board: deeper than the thump, and as made louder by
+  // what STOMPY_BOARD_DB takes off; and it doesn't ring on either -- a short
+  // boom, not a drum's.
+  for (int h = 0; h < 3; h++) {
+    double over = 0;
+    for (int i = 0; i < 8; i++) {
+      over += (feet_heard_loudness(FEET_BOARD, h / 2.0) -
+               feet_heard_loudness(FEET_THUMP, h / 2.0)) / 8;
+    }
+    printf("feet: the board's %.1fdB over the thump, %.1f hard\n", over,
+           h / 2.0);
+    CHECK(fabs(over + STOMPY_BOARD_DB) < 1,
+          "the board should be %.1fdB over the thump, not %.1f",
+          -STOMPY_BOARD_DB, over);
+  }
   double board_low, board_high, board_after;
   memset(feet_voices, 0, sizeof(feet_voices));
   double board = feet_render(FEET_BOARD, 0, &board_low, &board_high,
@@ -6090,6 +6169,43 @@ static void test_dig_in() {
   full_reset();
 }
 
+// And that fluidsynth makes a trim that many dB, on a layer's channels and
+// only on them.
+static void test_kit_trim_in_the_mix() {
+  if (access("FluidR3_GM.sf2", R_OK) != 0) {
+    printf("no soundfont here, skipping the kits' trim\n");
+    return;
+  }
+  create_synth("FluidR3_GM.sf2");
+  full_reset();
+  const int plain[] = {CHANNEL_DRUM, CHANNEL_KICK, CHANNEL_HAT};
+  for (int layer = 0; layer < 2; layer++) {
+    for (int p = 0; p < 3; p++) {
+      double power[3];
+      bool elsewhere;
+      for (int trimmed = 0; trimmed < 3; trimmed++) {
+        // As it was, trimmed, and with the other layer trimmed instead.
+        int up = trimmed == 2 ? !layer : layer;
+        kit_trim_set(layer_channel(CHANNEL_DRUM, up), trimmed ? -7 : 0);
+        fluid_synth_noteon(fl_synth, layer_channel(plain[p], layer),
+                           MIDI_DRUM_OUT_RIM, 100);
+        power[trimmed] = keys_power(BUS_DRUMS, &elsewhere);
+        fluid_synth_all_sounds_off(fl_synth, -1);
+        keys_power(BUS_DRUMS, &elsewhere);
+        kit_trim_set(layer_channel(CHANNEL_DRUM, up), 0);
+      }
+      double db = 10 * log10(power[1] / power[0]);
+      double other = 10 * log10(power[2] / power[0]);
+      CHECK(power[0] > 0 && fabs(db + 7) < 0.3 && fabs(other) < 0.3,
+            "a 7dB trim on layer %d's channel %d should be -7dB and the "
+            "other layer's nothing, not %.2f and %.2f", layer, plain[p], db,
+            other);
+    }
+  }
+  stop_synth();
+  full_reset();
+}
+
 static void test_extra_voices_in_the_mix() {
   if (access("FluidR3_GM.sf2", R_OK) != 0) {
     printf("no soundfont here, skipping the extra voices' mix\n");
@@ -6363,8 +6479,10 @@ int main() {
   test_extra_voices();
   test_dig_in();
   test_extra_kits();
+  test_kit_trim_in_the_mix();
   test_extra_voices_in_the_mix();
   test_feet();
+  test_kit_trims();
   test_feet_samples();
   test_kits_and_the_breath();
   test_feet_sound();

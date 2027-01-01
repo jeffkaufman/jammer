@@ -380,9 +380,11 @@ static void kit_gain_set(double gain) {
 // Everything the drum plays -- its kit, the kicks, the Grid Hat and the
 // Feet -- on top of the global volume, the drum's -/+ and the rest.  Set by
 // ear, on a slider in the Audio Output menu until the sources' trims
-// (mixsources.h) and VSL Mixer's faders made that one too many: this is
-// where it was left, 0.454 of the 3.644 it had started at.
-#define DRUM_LEVEL 1.6556f
+// (mixsources.h) and VSL Mixer's faders made that one too many: it was left
+// at 1.6556.  Then 7dB up from there, by ear, for every kit but the Feet, the
+// Claps and the Spoons, which take it back off in their trim
+// (FEET_KITS_TRIM_DB): fluidsynth's attenuation can't go the other way.
+#define DRUM_LEVEL 3.7064f
 
 static void apply_kit_gain(float** bufs, int n, double sample_rate) {
   double target = atomic_load_explicit(&kit_gain_target,
@@ -1135,6 +1137,20 @@ void stop_synth() {
 
 // Everything sent, for test-keypad.c to watch.  NULL otherwise.
 static void (*midi_tap)(int action, int note, int velocity, int channel) = NULL;
+
+// A kit's trim (kit_trim_hook), on the drum channel it's on and the kick's and
+// the Grid Hat's in its layer: fluidsynth's own attenuation, in centibels, as
+// -/+ and the fades have CC7 and CC11, and layers are mixed together by the
+// time they get to apply_kit_gain.
+static void kit_trim_set(int channel, double db) {
+  if (!fl_synth) return;
+  int up = channel - channel % SYNTH_CHANNELS;  // to its layer
+  const int channels[] = {CHANNEL_DRUM, CHANNEL_KICK, CHANNEL_HAT};
+  for (int i = 0; i < 3; i++) {
+    fluid_synth_set_gen(fl_synth, up + channels[i], GEN_ATTENUATION,
+                        (float)(-10 * db));
+  }
+}
 
 // A controller on a channel, and on those that follow it in its layer.
 static void send_cc(int channel, int cc, int value) {
