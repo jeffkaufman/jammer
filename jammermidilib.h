@@ -590,10 +590,17 @@ static int drone_volume(int endpoint, int voice) {
 // octaves, as for every other endpoint, for the two that haven't been moved;
 // one, or none, for those that have.
 //
+// The Tuba and the Bass Trombone are the Wind's (windchannel.h), and the two
+// of its instruments that go down to C1.  CHORD takes them up one octave, which
+// keeps a chord inside their ranges.  The Blown ones are the same two played as
+// the Wind plays them (jawharp_blown), and as loud as they are there.
+//
 // Charang's channel volume matches Bari Sax, by perceived loudness at stage
-// volume, as the jaw harp plays it, where it plays it; the others, -1 here,
-// keep voices.h's, and sit under Bari Sax as they did.  The other voice keys
-// are empty.
+// volume, as the jaw harp plays it, where it plays it.  So do the Wind's two,
+// but on average from half of the breath up, since they get louder with it in
+// their own way: at all of it they're a little under, and lower down a little
+// over.  The others, -1 here, keep voices.h's, and sit under Bari Sax as they
+// did.  The other voice keys are empty.
 static const struct {
   char note;
   int program;
@@ -606,6 +613,10 @@ static const struct {
   {'S',  38, "SynBass\n1",      -1, 1, 12},
   {'V',  67, "Bari\nSax",        -1, 0, 24},
   {'B',  81, "Saw\nLead",        -1, 1,  0},
+  {'N',  VOICE_WIND_TUBA, "Tuba",  87, 0, 12},
+  {'M',  VOICE_WIND_BASS_TROMBONE, "Bass\nTromb", 100, 0, 12},
+  {'X',  VOICE_BLOWN_TUBA, "Blown\nTuba", 87, 0, 12},
+  {'C',  VOICE_BLOWN_BASS_TROMBONE, "Blown\nTromb", 87, 0, 12},
 };
 #define N_JAWHARP_VOICES \
   ((int)(sizeof(JAWHARP_VOICES) / sizeof(JAWHARP_VOICES[0])))
@@ -752,6 +763,28 @@ static bool endpoint_has_voice(int endpoint, int voice) {
   }
   return false;
 }
+
+// Whether the jaw harp's on one of its Blown voices, alone or with others.
+// The rest are struck when the breath gets going and let go when it stops.
+// These are the Wind's way: the note's there all along, and the breath alone
+// says whether and how it sounds, from nothing up, so there's no sound
+// without one, even before there's been any.  And a new note is slurred,
+// unless it's a bass key struck with no other down, which is tongued, the
+// same note again too, and is as hard as the key was struck.  What's not the
+// Wind's is that letting the key go doesn't stop it: the note's the jaw
+// harp's, and stays until there's another.  Nor does it keep the breath from
+// anything else.
+static bool jawharp_blown(void) {
+  for (int layer = 0; layer < MAX_VOICES; layer++) {
+    if (is_blown_wind(layer_voice(ENDPOINT_JAWHARP, layer))) return true;
+  }
+  return false;
+}
+// What the bass key that's choosing the note now was struck with, or 0 if it
+// isn't a key that is; and whether it was the only one down.
+static int blown_velocity;
+static bool blown_tongued;
+#define BLOWN_VELOCITY 64  // when it isn't a key: not an accent
 
 // And the drum's kit on it, or KIT_NONE.
 static int layer_kit(int layer) {
@@ -1257,8 +1290,11 @@ static void send_note_to_voices(int action, int note, int velocity,
   for (int layer = 0; layer < MAX_VOICES; layer++) {
     int voice = layer_voice(endpoint, layer);
     if (voice == NO_VOICE) continue;
-    send_midi(action, voice_note(note, endpoint, voice),
-              voice == 32 ? acoustic_velocity : velocity,
+    int struck = voice == 32 ? acoustic_velocity : velocity;
+    if (is_blown_wind(voice)) {
+      struck = blown_velocity ? blown_velocity : BLOWN_VELOCITY;
+    }
+    send_midi(action, voice_note(note, endpoint, voice), struck,
               layer_channel(channel, layer));
   }
 }
@@ -1405,6 +1441,7 @@ void maybe_end_pitched_kick() {
 }
 
 void drone_endpoint_off(int endpoint);
+void send_expression(int endpoint);
 
 // Put the selected endpoint on this voice, and only this one:
 // toggle_extra_voice adds more.
@@ -1421,6 +1458,10 @@ void select_voice(struct Configuration* c, int voice) {
     c->extra_voices[c->selected_endpoint][i] = NO_VOICE;
   }
   reload_voice_setting(c);
+  // The Blown voices hear the breath before there's been any; the rest don't.
+  if (c->selected_endpoint == ENDPOINT_JAWHARP) {
+    send_expression(ENDPOINT_JAWHARP);
+  }
   if (is_footbass(c->selected_endpoint) ||
       c->selected_endpoint == ENDPOINT_ARP ||
       holds_bass_note(c->selected_endpoint)) {
@@ -1549,7 +1590,9 @@ int endpoint_level(int endpoint) {
   if (c->ducked[endpoint]) {
     return endpoint == ENDPOINT_JAWHARP ? last_duck_val * 0.8 : last_duck_val;
   }
-  if (endpoint == ENDPOINT_JAWHARP && breath_heard) return normalize(breath);
+  if (endpoint == ENDPOINT_JAWHARP && (breath_heard || jawharp_blown())) {
+    return normalize(breath);
+  }
   return MIDI_MAX;
 }
 
@@ -2763,7 +2806,7 @@ void update_bass(bool force_refresh) {
     if (current_note[endpoint] == note_out &&
         !(drum_chooses_notes && c->shorter[endpoint])) continue;
     if (endpoint == ENDPOINT_JAWHARP &&
-	(breath < 3 && !c->ducked[endpoint])) continue;
+	(breath < 3 && !c->ducked[endpoint] && !jawharp_blown())) continue;
     if (endpoint != ENDPOINT_JAWHARP && !note_changed && !force_refresh) {
       continue;
     }
@@ -2779,7 +2822,13 @@ void update_bass(bool force_refresh) {
         ? drone_chord_notes(note_out, type, endpoint, want) : 1;
       voice_lead(endpoint, want, n, vel, /*glide_until=*/0);
     } else {
+      // SHORTER has the pedals strike the same note again.
+      bool again = current_note[endpoint] == note_out;
       drone_endpoint_off(endpoint);
+      if (endpoint == ENDPOINT_JAWHARP && jawharp_blown()) {
+        psend_midi(MIDI_CC, CC_TONGUED,
+                   blown_tongued || again ? MIDI_MAX : 0, endpoint);
+      }
       if (c->chord[endpoint]) {
         send_chord(note_out, vel, endpoint);
       } else {
@@ -2888,11 +2937,26 @@ void handle_piano(unsigned int mode, unsigned int note_in, unsigned int val) {
     }
     if (root_candidate_note_in != -1) {
       int new_root = to_root(root_candidate_note_in);
+      if (mode == MIDI_ON) {
+        blown_velocity = val;
+        blown_tongued = true;
+        for (int i = 0; i < max_bass; i++) {
+          if (piano_notes[i] && i != note_in) blown_tongued = false;
+        }
+        // The same note again, which is nothing to anything else.
+        if (new_root == root_note && blown_tongued && jawharp_blown() &&
+            c->on[ENDPOINT_JAWHARP] && !c->ducked[ENDPOINT_JAWHARP]) {
+          drone_endpoint_off(ENDPOINT_JAWHARP);
+          update_bass(/*force_refresh=*/false);
+        }
+      }
       if (new_root != root_note) {
         root_note = new_root;
         fifth_note = to_root(new_root + 7);
         update_bass(/*force_refresh=*/false);
       }
+      blown_velocity = 0;
+      blown_tongued = false;
     }
   }
 
@@ -3102,8 +3166,14 @@ static void toggle_extra_voice(int voice) {
 
 // A voice's key: that voice alone, or with shift, as well.
 static void pick_voice(int voice) {
-  if (voice_key_adds) toggle_extra_voice(voice);
-  else select_voice(c, voice);
+  if (!voice_key_adds) {
+    select_voice(c, voice);
+    return;
+  }
+  toggle_extra_voice(voice);
+  if (c->selected_endpoint == ENDPOINT_JAWHARP) {
+    send_expression(ENDPOINT_JAWHARP);  // as select_voice does
+  }
 }
 
 void handle_keypad(unsigned int mode, unsigned char note_in, unsigned int val) {
@@ -3525,9 +3595,10 @@ void set_breath(int val) {
     int use_val = normalize(val);
 
     if (endpoint == ENDPOINT_JAWHARP) {
-      if (breath < 10) {
+      bool blown = jawharp_blown();
+      if (breath < 10 && !blown) {
         drone_endpoint_off(ENDPOINT_JAWHARP);
-      } else if (breath > 20) {
+      } else if (breath > 20 || blown) {
         update_bass(/*force_refresh=*/false);
       }
     }

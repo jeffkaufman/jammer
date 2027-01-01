@@ -3949,9 +3949,40 @@ static void test_jawharp_voices() {
         "CHORD should still move Bari Sax up, as it did");
   c->chord[ENDPOINT_JAWHARP] = false;
 
+  // N and M are the Wind's Tuba and Bass Trombone, which is what the numbers
+  // have to be; they go down to the jaw harp's lowest note, and a chord is an
+  // octave up.
+  const char* winds[] = {"N", "M"};
+  const char* wind_names[] = {"tuba", "bass_trombone"};
+  for (int i = 0; i < 2; i++) {
+    press(winds[i]);
+    int voice = c->voices[ENDPOINT_JAWHARP];
+    CHECK(voice / 128 == WIND_BANK && lit(winds[i]) &&
+          strcmp(WIND_VOICES[voice % 128].name, wind_names[i]) == 0 &&
+          WIND_VOICES[voice % 128].note_lo <= 24,
+          "%s should be the Wind's %s", winds[i], wind_names[i]);
+    CHECK(strcmp(key_current_label(key_for_cap(winds[i])),
+                 WIND_VOICES[voice % 128].label) == 0,
+          "%s should be labelled as the Wind's is", winds[i]);
+    CHECK(endpoint_note(24, ENDPOINT_JAWHARP) == 24,
+          "the %s should play the jaw harp's own notes", wind_names[i]);
+    c->chord[ENDPOINT_JAWHARP] = true;
+    CHECK(endpoint_note(24, ENDPOINT_JAWHARP) == 36,
+          "CHORD should move the %s up an octave", wind_names[i]);
+    c->chord[ENDPOINT_JAWHARP] = false;
+  }
+  press("X");
+  CHECK(c->voices[ENDPOINT_JAWHARP] == VOICE_WIND_TUBA + WIND_BLOWN &&
+        lit("X") && !lit("N"), "X should be the Blown Tuba");
+  press("C");
+  CHECK(c->voices[ENDPOINT_JAWHARP] ==
+          VOICE_WIND_BASS_TROMBONE + WIND_BLOWN && lit("C") && !lit("M"),
+        "C should be the Blown Bass Trombone");
+  press("V");
+
   // The rest are empty on the jaw harp: they do nothing, and draw dead.
-  const char* empty[] = {"D", "F", "G", "H", "Z", "X", "C", "N", "M"};
-  for (int i = 0; i < 9; i++) {
+  const char* empty[] = {"D", "F", "G", "H", "Z"};
+  for (int i = 0; i < 5; i++) {
     press(empty[i]);
     CHECK(c->voices[ENDPOINT_JAWHARP] == 67 &&
           key_is_dead(key_for_cap(empty[i])),
@@ -6202,6 +6233,191 @@ static void test_kit_trim_in_the_mix() {
   full_reset();
 }
 
+// The last note struck on the jaw harp since n_tapped was reset, and whether
+// it was said to be tongued; -1 for none.
+static int jaw_struck(int* velocity, bool* tongued) {
+  int note = -1;
+  bool said = false;
+  for (int i = 0; i < n_tapped; i++) {
+    if (tapped[i].channel != ENDPOINT_JAWHARP) continue;
+    if (tapped[i].action == MIDI_CC && tapped[i].note == CC_TONGUED) {
+      said = tapped[i].velocity >= 64;
+    }
+    if (tapped[i].action == MIDI_ON) {
+      note = tapped[i].note;
+      *velocity = tapped[i].velocity;
+      *tongued = said;
+    }
+  }
+  return note;
+}
+
+// The Blown voices: held whatever the breath, slurred or tongued by the keys.
+static void test_jawharp_blown() {
+  full_reset();
+  midi_tap = tap_midi;
+  bool was_heard = breath_heard;
+  int was_breath = breath;
+  breath_heard = false;
+  breath = 0;
+  select_ep("Q");
+  press("X");
+  CHECK(endpoint_level(ENDPOINT_JAWHARP) == 0,
+        "a Blown voice should be silent before there's been any breath");
+  int velocity = 0;
+  bool tongued = false;
+  n_tapped = 0;
+  press("Q");
+  CHECK(jaw_struck(&velocity, &tongued) >= 24 && !tongued,
+        "its note should be there with no breath");
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 36, 110);
+  CHECK(jaw_struck(&velocity, &tongued) == 24 && velocity == 110 && tongued,
+        "a bass key alone should be tongued, as hard as it's struck");
+  n_tapped = 0;
+  handle_piano(MIDI_ON, 41, 70);
+  CHECK(jaw_struck(&velocity, &tongued) == 29 && velocity == 70 && !tongued,
+        "and with another down, slurred");
+  n_tapped = 0;
+  handle_piano(MIDI_OFF, 41, 99);
+  CHECK(jaw_struck(&velocity, &tongued) == 24 &&
+        velocity == BLOWN_VELOCITY && !tongued,
+        "letting go back to one still held should slur too, with no accent");
+  n_tapped = 0;
+  handle_piano(MIDI_OFF, 36, 0);
+  CHECK(current_note[ENDPOINT_JAWHARP] == 24 &&
+        count_tapped(MIDI_CC, 123, ENDPOINT_JAWHARP) == 0,
+        "letting every key go should leave the note");
+  handle_piano(MIDI_ON, 36, 80);
+  CHECK(jaw_struck(&velocity, &tongued) == 24 && tongued,
+        "the same note again should be tongued");
+  handle_piano(MIDI_OFF, 36, 0);
+  // The breath, up and back to nothing, only blows it, and everything else
+  // still has it.
+  n_tapped = 0;
+  handle_cc(CC_BREATH, 90);
+  CHECK(breath == 90 && count_tapped(MIDI_CC, CC_11, ENDPOINT_JAWHARP) > 0,
+        "the breath should blow it, and still be everyone's");
+  handle_cc(CC_BREATH, 0);
+  CHECK(count_tapped(MIDI_ON, -1, ENDPOINT_JAWHARP) == 0 &&
+        count_tapped(MIDI_CC, 123, ENDPOINT_JAWHARP) == 0,
+        "the breath shouldn't strike it or let it go");
+  // The others are as they were.
+  press("N");
+  handle_cc(CC_BREATH, 90);
+  n_tapped = 0;
+  handle_cc(CC_BREATH, 0);
+  CHECK(count_tapped(MIDI_CC, 123, ENDPOINT_JAWHARP) > 0,
+        "the other Tuba should stop with the breath");
+  breath_heard = was_heard;
+  breath = was_breath;
+  midi_tap = NULL;
+  full_reset();
+}
+
+// Whether sounding the jaw harp's note `to` after `from` leaves a gap, by
+// the quietest 16ms of it, over the loudest.
+static double jaw_quietest(int from, int to, bool tongued, int split) {
+  static float out[SYNTH_CHUNK_FRAMES * 4];
+  int ch = ENDPOINT_JAWHARP;
+  send_midi(MIDI_CC, 123, 0, ch);
+  for (int i = 0; i < 20; i++) render_wind_channels(out, 1024, 44100);
+  psend_midi(MIDI_ON, from, 64, ch);
+  for (int i = 0; i < 40; i++) render_wind_channels(out, 1024, 44100);
+  memset(out, 0, sizeof(out));
+  send_midi(MIDI_CC, CC_TONGUED, tongued ? 127 : 0, ch);
+  send_midi(MIDI_CC, 123, 0, ch);
+  if (split) render_wind_channels(out, split, 44100);  // a block between
+  psend_midi(MIDI_ON, to, 64, ch);
+  for (int i = split; i + 64 <= 4096; i += 64) {
+    render_wind_channels(out + i, 64, 44100);
+  }
+  double least = 1e9, most = 0;
+  // Frames long enough to have a cycle of C2 in them.
+  for (int i = 0; i + 700 <= 4096; i += 50) {
+    double sum = 0;
+    for (int j = 0; j < 700; j++) sum += out[i + j] * out[i + j];
+    least = fmin(least, sum);
+    most = fmax(most, sum);
+  }
+  return sqrt(least / most);
+}
+
+// The Wind's instruments on the jaw harp, through the real synth and mix.
+static void test_jawharp_winds_in_the_mix() {
+  if (access("FluidR3_GM.sf2", R_OK) != 0) {
+    printf("no soundfont here, skipping the jaw harp's winds\n");
+    return;
+  }
+  create_synth("FluidR3_GM.sf2");
+  full_reset();
+  select_ep("Q");
+  int bus = endpoint_bus(ENDPOINT_JAWHARP);
+  bool elsewhere;
+  const char* keys[] = {"N", "M"};
+  for (int i = 0; i < 2; i++) {
+    strike(keys[i], false);
+    send_midi(MIDI_CC, CC_11, 127, ENDPOINT_JAWHARP);
+    keys_power(bus, &elsewhere);
+    CHECK(keys_power(bus, &elsewhere) < 1e-6, "no note, no sound");
+    psend_midi(MIDI_ON, 24, 127, ENDPOINT_JAWHARP);
+    CHECK(fluid_synth_get_active_voice_count(fl_synth) == 0,
+          "fluidsynth shouldn't play the Wind's notes");
+    keys_power(bus, &elsewhere);
+    double full = keys_power(bus, &elsewhere);
+    CHECK(full > 0 && !elsewhere, "%s should sound, on its stem", keys[i]);
+    send_midi(MIDI_CC, CC_11, 40, ENDPOINT_JAWHARP);
+    keys_power(bus, &elsewhere);
+    double less = keys_power(bus, &elsewhere);
+    CHECK(less > 0 && less < full / 4, "less breath should be quieter");
+    send_midi(MIDI_CC, CC_11, 0, ENDPOINT_JAWHARP);
+    keys_power(bus, &elsewhere);
+    CHECK(keys_power(bus, &elsewhere) < full * 1e-6,
+          "no breath should be silent");
+    send_midi(MIDI_CC, CC_11, 127, ENDPOINT_JAWHARP);
+    keys_power(bus, &elsewhere);
+
+    // Struck again at once, it's tongued: the strike before is let go of for
+    // a moment, and it's back.
+    send_midi(MIDI_CC, 123, 0, ENDPOINT_JAWHARP);
+    psend_midi(MIDI_ON, 24, 127, ENDPOINT_JAWHARP);
+    CHECK(keys_power(bus, &elsewhere) > full / 2,
+          "a note struck again should sound");
+    send_midi(MIDI_CC, 123, 0, ENDPOINT_JAWHARP);
+    keys_power(bus, &elsewhere);
+    CHECK(keys_power(bus, &elsewhere) < full * 1e-6,
+          "and let go it should stop");
+  }
+  // With Bari Sax added it's on a layer of its own, and both sound; and back
+  // on Bari Sax alone, fluidsynth has it.
+  strike("V", true);
+  psend_midi(MIDI_ON, 24, 127, ENDPOINT_JAWHARP);
+  CHECK(fluid_synth_get_active_voice_count(fl_synth) > 0 &&
+        (atomic_load(&wind_channels[0].notes[0]) & 0xff) == 25,
+        "a wind and Bari Sax should both play");
+  strike("V", false);
+  CHECK(!wind_channel_name(ENDPOINT_JAWHARP), "V should be Bari Sax again");
+
+  // A Blown one: a slur, whether or not a block starts in the middle of it,
+  // doesn't stop the tone, and tonguing does.
+  strike("X", false);
+  CHECK(strcmp(wind_channel_name(ENDPOINT_JAWHARP), "tuba") == 0,
+        "X should be the Wind's tuba");
+  send_midi(MIDI_CC, CC_11, 90, ENDPOINT_JAWHARP);
+  double slur = jaw_quietest(28, 30, false, 0);
+  double split = jaw_quietest(28, 30, false, 64);
+  double tongue = jaw_quietest(28, 30, true, 0);
+  printf("the Blown Tuba at its quietest in a slur: %.2f, across a block "
+         "%.2f, tongued %.2f\n", slur, split, tongue);
+  CHECK(slur > 1.15 * tongue && fabs(split - slur) < 0.1,
+        "a slur should carry on and tonguing should stop it");
+  stop_synth();
+  // Or a later test's synth, with fewer soundfonts, would look in these.
+  fl_p85_sfont_id = fl_p85_gp2_sfont_id = fl_dtx_sfont_id =
+    fl_feet_sfont_id = -1;
+  full_reset();
+}
+
 static void test_extra_voices_in_the_mix() {
   if (access("FluidR3_GM.sf2", R_OK) != 0) {
     printf("no soundfont here, skipping the extra voices' mix\n");
@@ -6477,6 +6693,7 @@ int main() {
   test_extra_kits();
   test_kit_trim_in_the_mix();
   test_extra_voices_in_the_mix();
+  test_jawharp_winds_in_the_mix();
   test_feet();
   test_kit_trims();
   test_feet_samples();
@@ -6484,6 +6701,7 @@ int main() {
   test_feet_sound();
   test_tamb_shake();
   test_jawharp_voices();
+  test_jawharp_blown();
   test_build_voices();
   test_vocoder();
   test_percussion_bank_reaches_the_synth();

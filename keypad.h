@@ -521,6 +521,7 @@ SPOKEN_ALIASES[] = {
   {"Bas\nsoon", "bassoon", true},
   {"Trom\nbone", "trombone", true},
   {"Bass\nTromb", "bass trombone", true},
+  {"Blown\nTromb", "blown bass trombone", true},
   {"Bass\nClar", "bass clarinet", true},
   {"Sop\nSax", "soprano sax", true},
   {"Over\nlay", "overlay"},

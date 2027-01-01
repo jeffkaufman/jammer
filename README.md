@@ -652,13 +652,30 @@ fixed before, and is remembered.
 
 The jaw harp (`Q`) has voices of its own, since it plays down at C1-B1, struck
 again each beat with PULSE, where most of the usual ones are slow to start or
-mud: Charang `A`, SynBass 1 `S`, Bari Sax `V` and Saw Lead `B`, with the rest
-of the voice keys empty.  SynBass 1 and Saw Lead sit higher, as if OCT+ had
+mud: Charang `A`, SynBass 1 `S`, Bari Sax `V`, Saw Lead `B`, Tuba `N` and Bass
+Trombone `M`, and Blown ones of those two, `X` and `C`, with the rest of the
+voice keys empty.  SynBass 1 and Saw Lead sit higher, as if OCT+ had
 been pressed once, on top of any presses of your own, and CHORD takes each up
 its own way: two octaves, as everywhere else, for Charang and Bari Sax; one
-for SynBass 1; none for Saw Lead.  Charang is levelled to Bari Sax, by
-perceived loudness where they play (`JAWHARP_VOICES`
-in `jammermidilib.h`).
+for SynBass 1, the Tuba and the Bass Trombone; none for Saw Lead.  Charang,
+the Tuba and the Bass Trombone are levelled to Bari Sax, by perceived loudness
+where they play (`JAWHARP_VOICES` in `jammermidilib.h`).
+
+The Tuba and the Bass Trombone are [the Wind](#the-wind)'s, the two of its
+instruments that go down to C1 (the next lowest, the bassoon and the horn,
+stop at A#1).  They're blown as they are there, brighter as well as louder the
+harder you blow, or by PULSE's swell, and each strike is tongued.  It's the
+jaw harp's breath that blows them, though, so as with its other voices
+there's none while the Wind itself is on (`windchannel.h`).
+
+The Blown Tuba `X` and Blown Bass Trombone `C` are the same two played more as
+the Wind is, and as loud as they are there.  Where the others are struck once
+there's enough breath and let go when it stops, on these the note is there all
+along and the breath alone sounds it, from nothing up.  A new note is slurred,
+unless it's a bass key struck with no other down: that's tongued, the same note
+again too, and how hard it's struck is how quickly it speaks and whether it's
+an accent.  Letting the key go doesn't stop it, since the note is the jaw
+harp's, and the breath is still there for everything else that uses it.
 
 ### The Keyboard
 

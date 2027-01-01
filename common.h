@@ -48,6 +48,21 @@ void select_endpoint_voice(int endpoint, int layer, int voice, int bank,
 // aren't on their keys.
 #define FEET_BANK 103
 
+// The Wind's instruments as voices, for the jaw harp (windchannel.h): each
+// one's program is its place in WIND_VOICES (wind-voices.h).  Not a
+// soundfont's: the Mac makes their sound.
+#define WIND_BANK 104
+#define VOICE_WIND_BASS_TROMBONE (WIND_BANK * 128 + 10)
+#define VOICE_WIND_TUBA (WIND_BANK * 128 + 11)
+// And this many on, the same ones blown as the Wind itself is, rather than
+// struck as the jaw harp's other voices are.
+#define WIND_BLOWN 64
+#define VOICE_BLOWN_BASS_TROMBONE (VOICE_WIND_BASS_TROMBONE + WIND_BLOWN)
+#define VOICE_BLOWN_TUBA (VOICE_WIND_TUBA + WIND_BLOWN)
+static inline bool is_blown_wind(int voice) {
+  return voice / 128 == WIND_BANK && voice % 128 >= WIND_BLOWN;
+}
+
 // A kit can take its kick from a melodic program played low instead of from a
 // percussion sample.  That can't share the drum channel, which is busy being
 // a percussion set, so it gets one of the channels above the endpoints.  It
@@ -267,5 +282,8 @@ typedef struct {
 #define CC_PAN 0x0a
 #define CC_SUSTAIN 0x40
 #define CC_11 0x0b
+// Not a standard one, and nothing to fluidsynth: whether a blown wind's next
+// notes (windchannel.h) are tongued, 127, or slurred, 0.
+#define CC_TONGUED 0x14
 
 #endif

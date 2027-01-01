@@ -530,6 +530,8 @@ static void apply_trance_gates(float** bufs, int n, uint64_t t0,
   }
 }
 
+#include "windchannel.h"  // the Wind's instruments on the jaw harp's channel
+
 // fluid_synth_process, each channel onto its bus.  Up to SYNTH_CHUNK_FRAMES
 // at a time, since that's what the channel buffers hold.
 static int render_synth_channels(fluid_synth_t* synth, int len, int nfx,
@@ -549,6 +551,7 @@ static int render_synth_channels(fluid_synth_t* synth, int len, int nfx,
     result = fluid_synth_process(synth, n, nfx, chunk_fx,
                                  2 * SYNTH_CHANNELS, bufs);
     if (result != FLUID_OK) continue;
+    render_wind_channels(bufs[2 * ENDPOINT_JAWHARP], n, sample_rate);
     apply_kit_gain(bufs, n, sample_rate);
     apply_trance_gates(bufs, n,
                        audio_block_ns + (uint64_t)(done * 1e9 / sample_rate),
@@ -1157,6 +1160,7 @@ static void send_cc(int channel, int cc, int value) {
   int plain = channel % SYNTH_CHANNELS;
   int up = channel - plain;  // to its layer
   fluid_synth_cc(fl_synth, channel, cc, value);
+  wind_channel_cc(channel, cc, value);
   // The kick's channel is the drum's, split off: same volume, pan, fade.
   // And so is the Grid Hat's.
   if (plain == CHANNEL_DRUM) {
@@ -1193,6 +1197,10 @@ void send_midi(int action, int note, int velocity, int endpoint) {
          shared && channel < SYNTH_CHANNELS && layer < MAX_VOICES; layer++) {
       send_cc(layer_channel(channel, layer), note, velocity);
     }
+  } else if ((action == MIDI_ON || action == MIDI_OFF) &&
+             wind_channel_note(channel, note, velocity,
+                               action == MIDI_ON)) {
+    // One of the Wind's instruments has it.
   } else if (action == MIDI_ON) {
     fluid_synth_noteon(fl_synth, channel, note, velocity);
   } else if (action == MIDI_OFF) {
@@ -1223,6 +1231,10 @@ __attribute__((unused))
 static void source_detail(int source, char* out, size_t size) {
   out[0] = 0;
   if (source < 0 || source >= N_ENDPOINTS || !fl_synth) return;
+  if (wind_channel_name(source)) {
+    snprintf(out, size, "wind %s", wind_channel_name(source));
+    return;
+  }
   fluid_preset_t* preset = fluid_synth_get_channel_preset(fl_synth, source);
   if (!preset) return;
   snprintf(out, size, "%d-%d %s", fluid_preset_get_banknum(preset),
@@ -1239,6 +1251,14 @@ void choose_voice(int channel, int bank, int voice) {
   if (voice > 127) voice = 127;
 
   if (!fl_synth) return;
+
+  // The Wind's instruments aren't fluidsynth's.
+  wind_channel_voice(channel, bank == WIND_BANK ? voice : -1);
+  if (wind_channel_name(channel)) {
+    printf("set endpoint #%d to the Wind's %s\n", channel,
+           wind_channel_name(channel));
+    return;
+  }
 
   // The P-85 comes from its own soundfont, when it's loaded, with its own
   // gain in the mix (P85_MIX_GAIN); without it, FluidR3's E.Piano rather

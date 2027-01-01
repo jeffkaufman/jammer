@@ -94,8 +94,9 @@ void select_endpoint_voice(int endpoint, int layer, int voice, int bank,
   if (is_drone(endpoint) && drone_volume(endpoint, voice) >= 0) {
     volume = drone_volume(endpoint, voice);
   }
-  if (endpoint == ENDPOINT_JAWHARP && jawharp_volume(voice) >= 0) {
-    volume = jawharp_volume(voice);
+  if (endpoint == ENDPOINT_JAWHARP &&
+      jawharp_volume(bank * 128 + voice) >= 0) {
+    volume = jawharp_volume(bank * 128 + voice);
   }
 
   // The drum: fluidsynth's default channel volume, which is what it played
