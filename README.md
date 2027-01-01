@@ -1414,7 +1414,9 @@ and pass it with `--midi` for new audio.  Keep the tracks separate and
 keep their names: each is taken for the device it's named after, the way
 jammer takes devices live.  See `render.h` for how: it's the live rig, the
 synth without an audio driver, the whistle without a microphone device,
-and a simulated clock, run faster than real time.  The same input renders
+and a simulated clock, run faster than real time.  A recording long
+enough for VSL Mixer to have split its tracks ("... (part 2).wav") is
+rendered as one; so does `liveval` read it.  The same input renders
 the same audio every time, so edits can be compared.
 
 It won't be exactly what was heard: the drums' random takes come out

@@ -5,7 +5,7 @@
 //   ./liveval [-v] [name=value ...] REC_DIR[=INTENDED] ...
 //
 // REC_DIR is a VSL Mixer recording made with jammer linked: its "09 In 1
-// (jack).wav" is the microphone, and its "Jammer MIDI.mid" has the pedal
+// (jack).wav" is the microphone (and any later parts of it: recparts.h), and its "Jammer MIDI.mid" has the pedal
 // beats (note-ons on channel 10) and what jammer did live (CC 22 on channel
 // 16, a spoken chord number, logged as it landed).
 //
@@ -47,6 +47,7 @@
 #include <dirent.h>
 
 #include "numrec.h"
+#include "recparts.h"
 
 static double beats_after_onset;  // lead=, or speechtiming.h's
 static bool use_recent = true;    // bar=0 decides by time alone
@@ -417,20 +418,20 @@ static void run(const char* arg, bool verbose, Score* total) {
   snprintf(dir, sizeof(dir), "%.*s", eq ? (int)(eq - arg) : (int)strlen(arg),
            arg);
   if (eq) snprintf(spec, sizeof(spec), "%s", eq + 1);
-  char path[1200];
+  char path[1200], mic[1200];
   // The number before it depends on how many tracks there are.
-  snprintf(path, sizeof(path), "%s/09 In 1 (jack).wav", dir);
+  snprintf(mic, sizeof(mic), "%s/09 In 1 (jack).wav", dir);
   DIR* listing = opendir(dir);
   for (struct dirent* e; listing && (e = readdir(listing));) {
     if (strstr(e->d_name, " In 1 (jack).wav")) {
-      snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+      snprintf(mic, sizeof(mic), "%s/%s", dir, e->d_name);
     }
   }
   if (listing) closedir(listing);
   long long n;
   double rate;
-  float* x = read_wav_any(path, &n, &rate);
-  if (!x) { fprintf(stderr, "can't read %s\n", path); return; }
+  float* x = read_wav_any(mic, &n, &rate);
+  if (!x) { fprintf(stderr, "can't read %s\n", mic); return; }
   static double beats[16384];
   static Landed landed[4096];
   int nb, nl;
@@ -451,8 +452,21 @@ static void run(const char* arg, bool verbose, Score* total) {
   nr_stream_init(s, rate, sp, on_utterance, NULL);
   s->on_overlong = on_overlong;
   n_calls = 0;
-  for (long long i = 0; i < n; i += 480) {
-    nr_stream_push(s, x + i, (int)(n - i < 480 ? n - i : 480));
+  // Each part straight on from the last, one in memory at a time.
+  for (int part = 1;;) {
+    for (long long i = 0; i < n; i += 480) {
+      nr_stream_push(s, x + i, (int)(n - i < 480 ? n - i : 480));
+    }
+    if (!rec_part_path(mic, ++part, path, sizeof(path))) break;
+    free(x);
+    double part_rate;
+    x = read_wav_any(path, &n, &part_rate);
+    if (!x || part_rate != rate) {
+      fprintf(stderr, "can't read %s\n", path);
+      free(x);
+      free(s);
+      return;
+    }
   }
 
   Score sc = {0};

@@ -27,7 +27,7 @@ MACAPI := macapi.h sweeps.h breathperc.h feet.h builds.h wind.h wind-voices.h sv
           mixsources.h \
           common.h
 
-MAC_SRCS := jammer-mac.m $(MACAPI) keylayout.h keypad.h fkeys.h render.h \
+MAC_SRCS := jammer-mac.m $(MACAPI) keylayout.h keypad.h fkeys.h render.h recparts.h \
             jammermidilib.h voices.h common.h whistle.h whistleinput.h talkbox.h talkboxmatch.h vsllink.h \
             breathmic.h voicefx.h mandolin.h \
             speech.h speechwords.h speechgate.h speechtiming.h speechland.h numrec.h numtrain.h numheard.h \
@@ -140,7 +140,7 @@ numrec-eval: numrec-eval.c numrec.h
 
 # Replays VSL Mixer recordings of calling numbers through the fast recognizer
 # and the landing rule; see the top of liveval.c.
-liveval: liveval.c numrec.h speechtiming.h
+liveval: liveval.c numrec.h speechtiming.h recparts.h
 	clang liveval.c -o liveval -std=gnu11 -Wall -O2
 
 # Hear pads as the drone bass and drone chord would play them; see the top

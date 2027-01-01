@@ -8,10 +8,12 @@ make test-mac runs the first.  It makes a small recording of the kind VSL
 Mixer keeps -- a whistle on input 1, plucked notes on input 2, and twelve
 seconds of pedals, breath, piano and keys as MIDI -- renders it through
 `jammer-mac --render ... --defaults` (render.h: the live rig on a simulated
-clock, with every setting as it starts), and checks two things:
+clock, with every setting as it starts), and checks three things:
 
   * rendering it twice gives the same audio, sample for sample, which is what
     makes a render worth comparing at all;
+  * so does rendering it with its tracks in parts, as VSL Mixer leaves a long
+    recording's (recparts.h);
   * each side's level, in 100ms steps, is within TOLERANCE_DB of
     test-render.golden's.
 
@@ -65,6 +67,15 @@ def write_wav(path, samples):
         w.setframerate(RATE)
         w.writeframes(array.array(
             "h", (int(max(-1, min(1, x)) * 32767) for x in samples)).tobytes())
+
+
+def write_parts(folder, name, samples, *splits):
+    """As VSL Mixer does past 4GB: "X.wav", "X (part 2).wav"..."""
+    edges = [0, *splits, len(samples)]
+    for i, (start, end) in enumerate(zip(edges, edges[1:])):
+        suffix = " (part %d)" % (i + 1) if i else ""
+        write_wav(os.path.join(folder, name + suffix + ".wav"),
+                  samples[start:end])
 
 
 def whistle_input():
@@ -196,6 +207,13 @@ def main():
         write_midi(os.path.join(work, "Jammer MIDI.mid"))
         first = render(work, os.path.join(work, "a"))
         second = render(work, os.path.join(work, "b"))
+        # Split mid-note, and not on a block's edge.
+        parts = os.path.join(work, "parts")
+        os.makedirs(parts)
+        write_parts(parts, "09 In 1 (jack)", whistle_input(), 170003, 290001)
+        write_parts(parts, "10 In 2 (jack)", mandolin_input(), 170003, 290001)
+        write_midi(os.path.join(parts, "Jammer MIDI.mid"))
+        joined = render(parts, os.path.join(work, "c"))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -203,6 +221,11 @@ def main():
     for side, a, b in zip("LR", first, second):
         if a[1] != b[1]:
             print("FAIL: two renders of the same recording differ on the %s"
+                  % side)
+            failures += 1
+    for side, a, c in zip("LR", first, joined):
+        if a[1] != c[1]:
+            print("FAIL: in parts, the same recording differs on the %s"
                   % side)
             failures += 1
     for side, (levels, _) in zip("LR", first):
@@ -248,7 +271,7 @@ def main():
     if failures:
         sys.exit("render test failed (%d).  If the change was meant to be "
                  "heard: python3 test-render.py --update" % failures)
-    print("render test passed: the same twice, and within %.1fdB of "
+    print("render test passed: the same twice and in parts, and within %.1fdB of "
           "test-render.golden (worst %.2fdB)" % (TOLERANCE_DB, worst))
 
 

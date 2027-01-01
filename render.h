@@ -7,7 +7,8 @@
 //
 // FOLDER is one of VSL Mixer's recordings made with Jammer linked: it has
 // what came in on the 1818's inputs 1 and 2 ("09 In 1 (jack).wav", "10 In 2
-// (jack).wav") and everything played, "Jammer MIDI.mid" -- the pedals, the
+// (jack).wav", and their later parts if it was a long one: recparts.h) and
+// everything played, "Jammer MIDI.mid" -- the pedals, the
 // breath controller, the piano, and jammer's own "Jammer Keys" (what was
 // struck on the laptop or said; see "Logging what's played on the laptop" in
 // jammer-mac.m).  Edit the MIDI, in a DAW or anything else, and --midi it
@@ -42,6 +43,8 @@
 
 #include <AudioToolbox/ExtendedAudioFile.h>
 #include <dirent.h>
+
+#include "recparts.h"
 
 #define RENDER_BLOCK 64
 #define RENDER_CHUNK 4096
@@ -379,12 +382,62 @@ static ExtAudioFileRef render_create_wav(const char* path, double rate) {
   return f;
 }
 
-// Up to `n` frames into `out`, zeros past the end.
-static void render_read(ExtAudioFileRef f, float* out, UInt32 n) {
-  UInt32 got = n;
-  AudioBufferList l = {1, {{1, n * sizeof(float), out}}};
-  if (ExtAudioFileRead(f, &got, &l) != noErr) got = 0;
-  if (got < n) memset(out + got, 0, (n - got) * sizeof(float));
+// A recorded track, all its parts (recparts.h) read as one.
+typedef struct {
+  char first[1024];
+  int part;            // the one `file` is
+  ExtAudioFileRef file;
+  double rate;
+  SInt64 frames;       // in all of them
+} RenderTrackIn;
+
+// False if any part can't be read, or isn't at the first one's rate.
+static bool render_open_track(RenderTrackIn* t, const char* first) {
+  memset(t, 0, sizeof *t);
+  snprintf(t->first, sizeof t->first, "%s", first);
+  char path[1100];
+  int parts = 0;
+  while (rec_part_path(first, parts + 1, path, sizeof path)) {
+    double rate;
+    SInt64 frames;
+    ExtAudioFileRef f = render_open_wav(path, &rate, &frames);
+    if (!f || (parts && rate != t->rate)) {
+      printf("can't read %s\n", path);
+      if (f) ExtAudioFileDispose(f);
+      if (t->file) ExtAudioFileDispose(t->file);
+      t->file = NULL;
+      return false;
+    }
+    t->rate = rate;
+    t->frames += frames;
+    if (parts++ == 0) t->file = f;
+    else ExtAudioFileDispose(f);
+  }
+  t->part = 1;
+  if (parts > 1) printf("%s is in %d parts\n", first, parts);
+  return parts > 0;
+}
+
+// Up to `n` frames into `out`, on into the next part when one runs out, and
+// zeros past the end.
+static void render_read(RenderTrackIn* t, float* out, UInt32 n) {
+  UInt32 done = 0;
+  while (done < n && t->file) {
+    UInt32 got = n - done;
+    AudioBufferList l = {1, {{1, got * sizeof(float), out + done}}};
+    if (ExtAudioFileRead(t->file, &got, &l) != noErr) got = 0;
+    done += got;
+    if (got > 0) continue;
+    ExtAudioFileDispose(t->file);
+    t->file = NULL;
+    char path[1100];
+    double rate;
+    SInt64 frames;
+    if (rec_part_path(t->first, ++t->part, path, sizeof path)) {
+      t->file = render_open_wav(path, &rate, &frames);
+    }
+  }
+  if (done < n) memset(out + done, 0, (n - done) * sizeof(float));
 }
 
 static void render_write(ExtAudioFileRef f, float* in, UInt32 n) {
@@ -464,11 +517,12 @@ static int render_main(int argc, const char** argv, const char* soundfont) {
   snprintf(midi, sizeof midi, "%s", midi_arg ? midi_arg : "");
   if (!midi_arg) snprintf(midi, sizeof midi, "%s/Jammer MIDI.mid", dir);
 
-  double rate = 0, rate2 = 0;
-  SInt64 frames = 0, frames2 = 0;
-  ExtAudioFileRef in1 = render_open_wav(jack1, &rate, &frames);
-  ExtAudioFileRef in2 = render_open_wav(jack2, &rate2, &frames2);
-  if (!in1 || !in2 || rate != rate2 || rate <= 0) {
+  static RenderTrackIn in1, in2;
+  bool opened = render_open_track(&in1, jack1) &&
+    render_open_track(&in2, jack2);
+  const double rate = in1.rate;
+  const SInt64 frames = in1.frames;
+  if (!opened || rate != in2.rate || rate <= 0) {
     printf("can't read the jack recordings as mono audio at one rate\n");
     return 1;
   }
@@ -537,8 +591,8 @@ static int render_main(int argc, const char** argv, const char* soundfont) {
   for (SInt64 done = 0; done < frames; ) {
     UInt32 chunk = (UInt32)(frames - done < RENDER_CHUNK ? frames - done
                                                           : RENDER_CHUNK);
-    render_read(in1, a, chunk);
-    render_read(in2, b, chunk);
+    render_read(&in1, a, chunk);
+    render_read(&in2, b, chunk);
     for (UInt32 i = 0; i < chunk; i++) b[i] *= rig()->mando_gain;
     for (UInt32 i = 0; i < chunk; i += RENDER_BLOCK) {
       int n = (int)(chunk - i < RENDER_BLOCK ? chunk - i : RENDER_BLOCK);
@@ -566,8 +620,8 @@ static int render_main(int argc, const char** argv, const char* soundfont) {
   }
   ExtAudioFileDispose(w1);
   ExtAudioFileDispose(w2);
-  ExtAudioFileDispose(in1);
-  ExtAudioFileDispose(in2);
+  if (in1.file) ExtAudioFileDispose(in1.file);
+  if (in2.file) ExtAudioFileDispose(in2.file);
   printf("played %d messages over %.1fs\n", dispatched, frames / rate);
   if (render_unknown_keys) {
     printf("%d strikes were of keys this jammer doesn't have\n",
